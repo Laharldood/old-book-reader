@@ -1,0 +1,28 @@
+@font-face { font-family: "IM Fell English"; src: url("../fonts/IMFellEnglish-Regular.ttf"); }
+@font-face { font-family: "IM Fell English"; font-style: italic; src: url("../fonts/IMFellEnglish-Italic.ttf"); }
+@font-face { font-family: "UnifrakturMaguntia"; src: url("../fonts/UnifrakturMaguntia-Book.ttf"); }
+
+:root {
+  --vellum-1: #f7eed6;
+  --vellum-2: #efe1bd;
+  --rubric: #8a1c14;
+  --lapis: #1f3f7a;
+  --gold: #c9a23a;
+  --ink: #2b1d0e;
+  --highlight: rgba(214, 170, 60, .45);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "IM Fell English", Georgia, serif;
+  color: var(--vellum-1);
+  /* dark wood desk: planks with thin seams and a soft vignette */
+  background:
+    radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, .55) 100%),
+    repeating-linear-gradient(90deg, #5b3b22 0 38px, #553620 38px 40px, #603f25 40px 90px, #4f321d 90px 92px, #5a3a21 92px 150px);
+  background-attachment: fixed;
+  overflow: hidden;
+}
+main { height: 100%; }
+[hidden] { display: none !important; }
