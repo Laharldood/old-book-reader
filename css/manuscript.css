@@ -26,3 +26,66 @@ body {
 }
 main { height: 100%; }
 [hidden] { display: none !important; }
+
+/* ---------- buttons on the desk ---------- */
+button { font: inherit; cursor: pointer; }
+.desk-btn, .reader-bar button {
+  background: rgba(247, 238, 214, .1);
+  color: var(--vellum-1);
+  border: 1px solid rgba(201, 162, 58, .55);
+  border-radius: 4px;
+  padding: 4px 12px;
+}
+.desk-btn:hover, .reader-bar button:hover { background: rgba(247, 238, 214, .2); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ---------- reader ---------- */
+#reader { display: flex; flex-direction: column; }
+.reader-bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; }
+.reader-bar .title { flex: 1; text-align: center; font-family: "UnifrakturMaguntia", serif; font-size: 22px; opacity: .85; }
+.book-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 30px 24px; perspective: 1800px; }
+
+.book {
+  --ratio: 1.45;
+  position: relative;
+  aspect-ratio: var(--ratio);
+  width: min(100%, calc((100vh - 90px) * var(--ratio)));
+  max-height: 100%;
+  /* two vellum leaves meeting at the spine */
+  background:
+    linear-gradient(90deg, transparent 47%, rgba(120, 90, 40, .28) 50%, transparent 53%),
+    linear-gradient(var(--vellum-1), var(--vellum-2));
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .5), 0 0 0 1px #c9b68a;
+  border-radius: 3px;
+  transform-style: preserve-3d;
+}
+.book.single { --ratio: .72; background: linear-gradient(var(--vellum-1), var(--vellum-2)); }
+/* double red ruled border on each page */
+.book::before, .book::after {
+  content: ""; position: absolute; top: 14px; bottom: 14px; pointer-events: none;
+  border: 1.5px solid var(--rubric); outline: 1px solid var(--rubric); outline-offset: 3px;
+}
+.book::before { left: 14px; right: calc(50% + 14px); }
+.book::after { left: calc(50% + 14px); right: 14px; }
+.book.single::before { right: 14px; }
+.book.single::after { display: none; }
+
+.pages, foliate-view { position: absolute; inset: 0; }
+foliate-view::part(foot) { font-family: "IM Fell English", serif; color: var(--ink); opacity: .65; }
+
+/* edge click zones */
+.edge { position: absolute; top: 0; bottom: 0; width: 10%; border: 0; background: transparent; z-index: 3; }
+.edge.prev { left: 0; cursor: w-resize; }
+.edge.next { right: 0; cursor: e-resize; }
+.edge:hover.prev { background: linear-gradient(90deg, rgba(60, 35, 10, .12), transparent); }
+.edge:hover.next { background: linear-gradient(-90deg, rgba(60, 35, 10, .12), transparent); }
+
+/* the turning leaf */
+.leaf {
+  position: absolute; top: 0; bottom: 0; z-index: 4; pointer-events: none;
+  background: linear-gradient(var(--vellum-1), var(--vellum-2));
+  backface-visibility: visible;
+}
+.leaf.right { left: 50%; right: 0; transform-origin: left center; }
+.leaf.left { left: 0; right: 50%; transform-origin: right center; }
+.leaf.whole { left: 0; right: 0; transform-origin: left center; }
