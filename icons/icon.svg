@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="v" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7eed6"/><stop offset="1" stop-color="#e6d3a4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#v)"/>
+  <rect x="44" y="44" width="424" height="424" rx="10" fill="none" stroke="#8a1c14" stroke-width="8"/>
+  <rect x="58" y="58" width="396" height="396" rx="6" fill="none" stroke="#8a1c14" stroke-width="3"/>
+  <rect x="116" y="116" width="280" height="280" fill="#1f3f7a" stroke="#c9a23a" stroke-width="12"/>
+  <path d="M136 136h240M136 376h240" stroke="#c9a23a" stroke-width="2" opacity=".6"/>
+  <!-- an open book drawn in gold -->
+  <path d="M256 196c-38-22-82-26-112-20v150c30-6 74-2 112 20c38-22 82-26 112-20V176c-30-6-74-2-112 20z"
+        fill="#f7eed6" stroke="#c9a23a" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M256 196v150" stroke="#c9a23a" stroke-width="6"/>
+  <path d="M170 214c24-3 50 0 70 10M170 244c24-3 50 0 70 10M170 274c24-3 50 0 70 10M272 224c20-10 46-13 70-10M272 254c20-10 46-13 70-10M272 284c20-10 46-13 70-10"
+        stroke="#8a1c14" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"/>
+</svg>

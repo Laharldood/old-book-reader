@@ -27,3 +27,5 @@ const toReader = async bookId => {
 }
 
 toLibrary()
+
+navigator.serviceWorker?.register('./sw.js').catch(e => console.warn('offline support unavailable', e))
