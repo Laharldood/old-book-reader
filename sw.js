@@ -1,10 +1,10 @@
 // Network-first: always fresh when online (so updates arrive), cached copy when offline.
-const CACHE = 'oldbook-v1'
+const CACHE = 'oldbook-v2'
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/manuscript.css',
   'js/app.js', 'js/library.js', 'js/reader.js', 'js/annotate.js', 'js/store.js',
   'js/words.js', 'js/meta.js', 'js/book-style.js',
-  'fonts/IMFellEnglish-Regular.ttf', 'fonts/IMFellEnglish-Italic.ttf', 'fonts/UnifrakturMaguntia-Book.ttf',
+  'fonts/OpenDyslexic-Regular.woff2', 'fonts/OpenDyslexic-Italic.woff2', 'fonts/OpenDyslexic-Bold.woff2', 'fonts/OpenDyslexic-BoldItalic.woff2', 'fonts/UnifrakturMaguntia-Book.ttf',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'vendor/foliate-js/view.js', 'vendor/foliate-js/epub.js', 'vendor/foliate-js/epubcfi.js',
   'vendor/foliate-js/paginator.js', 'vendor/foliate-js/overlayer.js', 'vendor/foliate-js/progress.js',

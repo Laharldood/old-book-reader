@@ -1,18 +1,21 @@
 // CSS injected into each book section (an iframe on a blob: URL, so font URLs must be absolute).
 // !important wins over the publisher's own colors, fonts and backgrounds.
 export const bookCSS = (fontSizePx, fontBase) => `
-@font-face { font-family: "IM Fell English"; src: url("${fontBase}IMFellEnglish-Regular.ttf"); }
-@font-face { font-family: "IM Fell English"; font-style: italic; src: url("${fontBase}IMFellEnglish-Italic.ttf"); }
+@font-face { font-family: "OpenDyslexic"; src: url("${fontBase}OpenDyslexic-Regular.woff2"); }
+@font-face { font-family: "OpenDyslexic"; font-style: italic; src: url("${fontBase}OpenDyslexic-Italic.woff2"); }
+@font-face { font-family: "OpenDyslexic"; font-weight: bold; src: url("${fontBase}OpenDyslexic-Bold.woff2"); }
+@font-face { font-family: "OpenDyslexic"; font-weight: bold; font-style: italic; src: url("${fontBase}OpenDyslexic-BoldItalic.woff2"); }
 @font-face { font-family: "UnifrakturMaguntia"; src: url("${fontBase}UnifrakturMaguntia-Book.ttf"); }
 html, body {
   background: transparent !important;
   color: #2b1d0e !important;
-  font-family: "IM Fell English", Georgia, serif !important;
+  font-family: "OpenDyslexic", sans-serif !important;
   font-size: ${fontSizePx}px !important;
-  line-height: 1.55 !important;
+  line-height: 1.7 !important;
 }
 body * { color: inherit !important; background-color: transparent !important; font-family: inherit !important; }
-p { text-align: justify; hyphens: auto; }
+p { text-align: left !important; hyphens: manual !important; }
+pre, blockquote { white-space: pre-wrap !important; overflow-wrap: break-word !important; text-align: left !important; }
 h1, h2, h3, h1 *, h2 *, h3 * {
   font-family: "UnifrakturMaguntia", serif !important;
   color: #8a1c14 !important;

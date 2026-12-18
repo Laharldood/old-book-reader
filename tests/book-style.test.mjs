@@ -6,9 +6,17 @@ const css = bookCSS(18, 'https://x/fonts/')
 
 test('font size', () => assert.match(css, /font-size:\s*18px/))
 test('fonts load from the absolute font base', () => {
-  assert.ok(css.includes('url("https://x/fonts/IMFellEnglish-Regular.ttf")'))
+  assert.ok(css.includes('url("https://x/fonts/OpenDyslexic-Regular.woff2")'))
+  assert.ok(css.includes('url("https://x/fonts/OpenDyslexic-Bold.woff2")'))
   assert.ok(css.includes('url("https://x/fonts/UnifrakturMaguntia-Book.ttf")'))
 })
+test('paragraphs are left-aligned, not justified or hyphenated (dyslexia-friendly)', () => {
+  assert.match(css, /p\s*\{[^}]*text-align:\s*left\s*!important/)
+  assert.match(css, /p\s*\{[^}]*hyphens:\s*manual\s*!important/)
+})
+test('preformatted text (poems) wraps instead of spilling into the next page', () =>
+  assert.match(css, /pre[^{]*\{[^}]*white-space:\s*pre-wrap\s*!important[^}]*text-align:\s*left\s*!important/))
+test('body text is OpenDyslexic', () => assert.match(css, /font-family:\s*"OpenDyslexic"[^;]*!important/))
 test("book's own colors and background are overridden", () => {
   assert.match(css, /color:\s*#2b1d0e\s*!important/)
   assert.match(css, /background:\s*transparent\s*!important/)
