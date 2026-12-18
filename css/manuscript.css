@@ -71,6 +71,7 @@ button { font: inherit; cursor: pointer; }
 .book.single::after { display: none; }
 
 .pages, foliate-view { position: absolute; inset: 0; }
+foliate-view { --overlayer-highlight-opacity: .45; --overlayer-highlight-blend-mode: multiply; }
 foliate-view::part(foot) { font-family: "IM Fell English", serif; color: var(--ink); opacity: .65; }
 
 /* edge click zones */
@@ -89,3 +90,12 @@ foliate-view::part(foot) { font-family: "IM Fell English", serif; color: var(--i
 .leaf.right { left: 50%; right: 0; transform-origin: left center; }
 .leaf.left { left: 0; right: 50%; transform-origin: right center; }
 .leaf.whole { left: 0; right: 0; transform-origin: left center; }
+
+/* floating Highlight / Remove button */
+.hl-btn {
+  position: absolute; z-index: 5; transform: translateX(-50%);
+  background: var(--gold); color: var(--ink);
+  border: 1px solid #8a6a1c; border-radius: 4px; padding: 3px 12px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .3);
+}
+.hl-btn:hover { background: #d9b24a; }
