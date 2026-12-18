@@ -1,13 +1,29 @@
-import { listBooks } from './store.js'
+import { showLibrary } from './library.js'
 import { openReader } from './reader.js'
 import { attachAnnotations } from './annotate.js'
 
-// Temporary until the library shelf (Task 6): open the newest stored book.
+const libraryEl = document.getElementById('library')
 const readerEl = document.getElementById('reader')
-const [first] = await listBooks()
-if (first) {
-  document.getElementById('library').hidden = true
-  readerEl.hidden = false
-  window.reader = await openReader(readerEl, first.id, { onClose: r => r.close() })
-  await attachAnnotations(window.reader)
+
+const toLibrary = () => {
+  readerEl.hidden = true
+  libraryEl.hidden = false
+  return showLibrary(libraryEl, { onOpen: toReader })
 }
+
+const toReader = async bookId => {
+  libraryEl.hidden = true
+  readerEl.hidden = false
+  try {
+    const reader = await openReader(readerEl, bookId, {
+      onClose: r => { r.close(); toLibrary() },
+    })
+    await attachAnnotations(reader)
+  } catch (e) {
+    console.error(e)
+    readerEl.innerHTML = ''
+    await toLibrary()
+  }
+}
+
+toLibrary()
