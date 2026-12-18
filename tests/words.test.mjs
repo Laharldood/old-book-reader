@@ -22,5 +22,13 @@ test('caret just after a word (click on its last letter) reads that word', () =>
   assert.equal(wordAt('sword', 5), 'sword')
   assert.equal(wordAt('end. Next', 3), 'end')
 })
+test('only characters actually under the pointer count', () => {
+  // Pointer on the space after "foo": caret offset 3, char 3 is the space.
+  assert.equal(wordAt('foo bar', 3, i => i === 3), null)
+  // Pointer on the right half of the last "o": caret offset 3, char 2 is hit.
+  assert.equal(wordAt('foo bar', 3, i => i === 2), 'foo')
+  // Pointer in blank space right of a line: caret snaps to the end, nothing is hit.
+  assert.equal(wordAt('Loomings', 8, () => false), null)
+})
 test('defineUrl', () => assert.equal(defineUrl("whale's"),
   'https://www.google.com/search?q=define%20whale\'s'))

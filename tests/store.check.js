@@ -22,6 +22,18 @@ try {
   assert(got.cfi === 'epubcfi(/6/4!/2)', `cfi ${got.cfi}`)
   assert(got.file instanceof Blob, 'getBook returns the file')
 
+  // Saving a position must not rewrite the record that holds the EPUB file.
+  const raw = await new Promise((res, rej) => {
+    const r = indexedDB.open(DB)
+    r.onsuccess = () => {
+      const g = r.result.transaction('books').objectStore('books').get(a)
+      g.onsuccess = () => { r.result.close(); res(g.result) }
+      g.onerror = () => rej(g.error)
+    }
+    r.onerror = () => rej(r.error)
+  })
+  assert(!raw.cfi, 'saveProgress rewrote the book record (with its file)')
+
   const h1 = await store.addHighlight(a, 'epubcfi(/6/4!/2,/1:0,/1:5)', 'Call me')
   await store.addHighlight(a, 'epubcfi(/6/6!/2,/1:0,/1:5)', 'Ishmael')
   await store.addHighlight(b, 'epubcfi(/6/4!/2,/1:0,/1:3)', 'other')
@@ -35,6 +47,24 @@ try {
   assert(!(await store.getBook(a)), 'book A gone')
   assert((await store.listHighlights(a)).length === 0, 'A highlights gone')
   assert((await store.listHighlights(b)).length === 1, 'B highlight kept')
+
+  // Upgrade from v1 (position stored on the book record) keeps the position.
+  const OLD = DB + '-v1'
+  await new Promise((res, rej) => {
+    const r = indexedDB.open(OLD, 1)
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('books', { keyPath: 'id' }).put({ id: 'old', title: 'Old', file: new Blob(['x']), addedAt: 1, cfi: 'epubcfi(/6/8!/2)' })
+      r.result.createObjectStore('highlights', { keyPath: 'id' }).createIndex('bookId', 'bookId')
+    }
+    r.onsuccess = () => { r.result.close(); res() }
+    r.onerror = () => rej(r.error)
+  })
+  await store.closeDatabase()
+  store.useDatabase(OLD)
+  assert((await store.getBook('old')).cfi === 'epubcfi(/6/8!/2)', 'v1 position lost on upgrade')
+  await store.closeDatabase()
+  indexedDB.deleteDatabase(OLD)
+  store.useDatabase(DB)
 
   out.textContent = 'PASS'
 } catch (e) {

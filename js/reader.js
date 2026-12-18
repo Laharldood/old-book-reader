@@ -40,9 +40,24 @@ export async function openReader(container, bookId, { onClose }) {
   $('.title').textContent = book.title
   const bookEl = $('.book'), leaf = $('.leaf')
 
+  // Every window-level listener of this reader (and of annotate.js) uses this
+  // signal, so closing the book removes them all.
+  const lifetime = new AbortController()
+  const { signal } = lifetime
   const view = document.createElement('foliate-view')
   $('.pages').append(view)
-  await view.open(book.file)
+  const destroy = () => {
+    lifetime.abort()
+    view.close?.()
+    view.book?.destroy?.() // frees the zip reader and cached resources
+    container.innerHTML = ''
+  }
+  try {
+    await view.open(book.file)
+  } catch (e) {
+    destroy()
+    throw e
+  }
   const r = view.renderer
   r.setAttribute('flow', 'paginated')
   r.setAttribute('gap', '12%')
@@ -69,9 +84,12 @@ export async function openReader(container, bookId, { onClose }) {
 
   // Page turn with a paper leaf sweeping across the spine; the page changes mid-flip.
   let flipping = false
+  const clearSelections = () => r.getContents()
+    .forEach(({ doc }) => doc?.getSelection().removeAllRanges())
   const turn = async dir => {
     if (flipping) return
-    const go = () => (dir > 0 ? view.goRight() : view.goLeft())
+    // A selection left on the old page would otherwise keep blocking the arrow keys.
+    const go = () => { clearSelections(); return dir > 0 ? view.goRight() : view.goLeft() }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return go()
     flipping = true
     const single = bookEl.classList.contains('single')
@@ -84,7 +102,9 @@ export async function openReader(container, bookId, { onClose }) {
       { transform: `rotateY(${end}deg)`, boxShadow: '0 0 0 rgba(0,0,0,0)' },
     ], { duration: FLIP_MS, easing: 'ease-in-out' })
     setTimeout(go, FLIP_MS / 2)
-    await anim.finished.catch(() => {})
+    // Animations pause in a hidden window; the timer makes sure a flip always ends.
+    await Promise.race([anim.finished.catch(() => {}), new Promise(r => setTimeout(r, FLIP_MS + 50))])
+    anim.cancel()
     leaf.hidden = true
     flipping = false
   }
@@ -95,7 +115,7 @@ export async function openReader(container, bookId, { onClose }) {
     e.preventDefault()
     turn(e.key === 'ArrowRight' ? 1 : -1)
   }
-  window.addEventListener('keydown', onKey)
+  window.addEventListener('keydown', onKey, { signal })
   view.addEventListener('load', e => e.detail.doc.addEventListener('keydown', onKey))
 
   $('.edge.prev').addEventListener('click', () => turn(-1))
@@ -120,16 +140,26 @@ export async function openReader(container, bookId, { onClose }) {
     }
   })
 
-  await view.init({ lastLocation: book.cfi, showTextStart: !book.cfi })
+  // Links out of the book open without access back to this window.
+  view.addEventListener('external-link', e => {
+    e.preventDefault()
+    window.open(e.detail.href_, '_blank', 'noopener')
+  })
+
+  try {
+    await view.init({ lastLocation: book.cfi, showTextStart: !book.cfi })
+  } catch (e) {
+    resizer.disconnect()
+    destroy()
+    throw e
+  }
 
   const reader = {
-    view, bookId,
+    view, bookId, signal,
     turn,
     close() {
-      window.removeEventListener('keydown', onKey)
       resizer.disconnect()
-      view.close?.()
-      container.innerHTML = ''
+      destroy()
     },
   }
   $('.back').addEventListener('click', () => onClose(reader))

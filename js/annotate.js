@@ -5,7 +5,7 @@ import { wordAt, defineUrl } from './words.js'
 const GOLD = '#d6aa3c' // opacity comes from --overlayer-highlight-opacity in manuscript.css
 
 // Highlights (select → "Highlight", click one → "Remove") and Ctrl + click → Google definition.
-export async function attachAnnotations({ view, bookId }) {
+export async function attachAnnotations({ view, bookId, signal }) {
   const byCfi = new Map((await listHighlights(bookId)).map(h => [h.cfi, h]))
   const bookEl = view.closest('.book')
 
@@ -50,7 +50,7 @@ export async function attachAnnotations({ view, bookId }) {
 
   view.addEventListener('relocate', hide)
   const onEsc = e => { if (e.key === 'Escape') hide() }
-  window.addEventListener('keydown', onEsc)
+  window.addEventListener('keydown', onEsc, { signal })
 
   const setupSection = ({ doc, index }) => {
     doc.addEventListener('keydown', onEsc)
@@ -64,7 +64,15 @@ export async function attachAnnotations({ view, bookId }) {
       doc.getSelection().removeAllRanges()
       const caret = doc.caretRangeFromPoint(e.clientX, e.clientY)
       const node = caret?.startContainer
-      const word = node?.nodeType === Node.TEXT_NODE ? wordAt(node.data, caret.startOffset) : null
+      const isHit = i => {
+        if (i < 0 || i >= node.data.length) return false
+        const r = doc.createRange()
+        r.setStart(node, i)
+        r.setEnd(node, i + 1)
+        return [...r.getClientRects()].some(b =>
+          e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom)
+      }
+      const word = node?.nodeType === Node.TEXT_NODE ? wordAt(node.data, caret.startOffset, isHit) : null
       if (word) window.open(defineUrl(word), '_blank', 'noopener')
     }, true)
 

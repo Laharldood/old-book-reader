@@ -8,9 +8,12 @@ const wordCovering = (text, pos) => {
 }
 
 // The word at a caret offset. A caret placed by clicking the right half of a
-// word's last letter sits just after it, so fall back to the character before.
-export const wordAt = (text, offset) =>
-  wordCovering(text, offset) ?? wordCovering(text, offset - 1)
+// word's last letter sits just after it, so also try the character before.
+// isHit(i) says whether character i is really under the pointer; without it,
+// a click on the space after a word (or blank space past a line) would match.
+export const wordAt = (text, offset, isHit = () => true) =>
+  (isHit(offset) ? wordCovering(text, offset) : null) ??
+  (isHit(offset - 1) ? wordCovering(text, offset - 1) : null)
 
 export const defineUrl = word =>
   'https://www.google.com/search?q=' + encodeURIComponent('define ' + word)
