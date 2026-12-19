@@ -1,15 +1,23 @@
+// Reading fonts, in the order the font button cycles through them.
+export const FONTS = ['OpenDyslexic', 'Atkinson Hyperlegible', 'Lexend']
+export const validFont = name => FONTS.includes(name) ? name : FONTS[0]
+export const nextFont = name => FONTS[(FONTS.indexOf(name) + 1) % FONTS.length]
+
+// Lexend has no italic files; the browser slants the upright ones.
+const faces = (font, fontBase) => [['Regular', ''], ['Bold', 'font-weight: bold; '],
+  ...(font === 'Lexend' ? [] : [['Italic', 'font-style: italic; '], ['BoldItalic', 'font-weight: bold; font-style: italic; ']])]
+  .map(([file, style]) => `@font-face { font-family: "${font}"; ${style}src: url("${fontBase}${font.replaceAll(' ', '')}-${file}.woff2"); }`)
+  .join('\n')
+
 // CSS injected into each book section (an iframe on a blob: URL, so font URLs must be absolute).
 // !important wins over the publisher's own colors, fonts and backgrounds.
-export const bookCSS = (fontSizePx, fontBase) => `
-@font-face { font-family: "OpenDyslexic"; src: url("${fontBase}OpenDyslexic-Regular.woff2"); }
-@font-face { font-family: "OpenDyslexic"; font-style: italic; src: url("${fontBase}OpenDyslexic-Italic.woff2"); }
-@font-face { font-family: "OpenDyslexic"; font-weight: bold; src: url("${fontBase}OpenDyslexic-Bold.woff2"); }
-@font-face { font-family: "OpenDyslexic"; font-weight: bold; font-style: italic; src: url("${fontBase}OpenDyslexic-BoldItalic.woff2"); }
+export const bookCSS = (fontSizePx, fontBase, font = FONTS[0]) => `
+${faces(font, fontBase)}
 @font-face { font-family: "UnifrakturMaguntia"; src: url("${fontBase}UnifrakturMaguntia-Book.ttf"); }
 html, body {
   background: transparent !important;
   color: #2b1d0e !important;
-  font-family: "OpenDyslexic", sans-serif !important;
+  font-family: "${font}", sans-serif !important;
   font-size: ${fontSizePx}px !important;
   line-height: 1.7 !important;
 }

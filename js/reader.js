@@ -1,8 +1,8 @@
 import '../vendor/foliate-js/view.js'
 import { getBook, saveProgress } from './store.js'
-import { bookCSS } from './book-style.js'
+import { bookCSS, nextFont, validFont } from './book-style.js'
 
-const FONT_KEY = 'oldbook-font-size'
+const FONT_KEY = 'oldbook-font-size', FONT_NAME_KEY = 'oldbook-font'
 const FONT_MIN = 14, FONT_MAX = 26, FONT_DEFAULT = 18
 const TWO_PAGE_MIN_WIDTH = 900
 const FLIP_MS = 450
@@ -25,6 +25,7 @@ export async function openReader(container, bookId, { onClose }) {
     <nav class="reader-bar">
       <button class="back">← Library</button>
       <span class="title"></span>
+      <button class="font-name" title="Change font"></button>
       <button class="font-dec" aria-label="Smaller text">A−</button>
       <button class="font-inc" aria-label="Larger text">A+</button>
     </nav>
@@ -64,7 +65,12 @@ export async function openReader(container, bookId, { onClose }) {
   r.setAttribute('margin', '44px')
 
   let fontSize = savedFontSize()
-  const applyStyles = () => r.setStyles(bookCSS(fontSize, fontBase()))
+  let font = validFont(localStorage.getItem(FONT_NAME_KEY))
+  const applyStyles = () => {
+    r.setStyles(bookCSS(fontSize, fontBase(), font))
+    $('.font-name').textContent = font
+    $('.font-name').setAttribute('aria-label', `Font: ${font}. Change font`)
+  }
   applyStyles()
 
   // Two pages when wide enough, otherwise one. Each text column is exactly one
@@ -126,6 +132,11 @@ export async function openReader(container, bookId, { onClose }) {
     localStorage.setItem(FONT_KEY, fontSize)
     applyStyles()
   }
+  $('.font-name').addEventListener('click', () => {
+    font = nextFont(font)
+    localStorage.setItem(FONT_NAME_KEY, font)
+    applyStyles()
+  })
   $('.font-dec').addEventListener('click', () => setFont(fontSize - 2))
   $('.font-inc').addEventListener('click', () => setFont(fontSize + 2))
 
