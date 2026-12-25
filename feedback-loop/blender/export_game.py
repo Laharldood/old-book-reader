@@ -1,10 +1,11 @@
-"""Turns rival.blend into files the games can use. Run after editing the model by hand:
-blender --background rival.blend --python export_game.py
+"""Turns a character or rocket .blend into files the games can use. Run after editing a model by hand:
+blender --background rival.blend --python export_game.py       (same for rocket.blend)
 Writes ../rival.js for the browser game (plain data, no loader) and rival.glb for Unity, Godot and others."""
 import bpy, os, sys, json, base64, array
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-if not bpy.data.objects.get('Rival rig'): bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, 'rival.blend'))
-rig = bpy.data.objects['Rival rig']; b64 = lambda a: base64.b64encode(a.tobytes()).decode()
+if not bpy.data.filepath: bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, sys.argv[1]))
+NAME = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+rig = next(o for o in bpy.data.objects if o.type == 'ARMATURE'); b64 = lambda a: base64.b64encode(a.tobytes()).decode()
 game = lambda v: (-v[0], v[2], v[1])                         # Blender faces -Y with Z up; the game faces -Z with Y up
 bones = {b.name: {'at': [round(c, 4) for c in game(b.head_local)], 'parent': b.parent.name if b.parent else None} for b in rig.data.bones}
 def texture(img):
@@ -24,7 +25,7 @@ for o in rig.children:
             P.extend(round(c * 8192) for c in game(me.vertices[me.loops[li].vertex_index].co - o0)); U.extend(round(min(1, max(0, c)) * 65535) for c in uv[li].uv); C.extend(round(c * 255) for c in sh[li].color[:3])
     img = next(n.image for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE'); images[img.name.split('.')[0]] = img
     parts[o.name] = {'bone': bone, 'tex': img.name.split('.')[0], 'p': b64(P), 'u': b64(U), 'c': b64(C)}
-out = os.path.join(HERE, '..', 'rival.js')
-with open(out, 'w') as f: f.write('// Made by blender/export_game.py from rival.blend. Do not edit by hand.\nself.RIVAL = ' + json.dumps({'bones': bones, 'parts': parts, 'tex': {n: texture(i) for n, i in images.items()}}, separators=(',', ':')) + ';\n')
-bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'rival.glb'), export_vertex_color='NAME', export_vertex_color_name='Shade')
-print('rival.js', os.path.getsize(out) // 1024, 'KB, rival.glb', os.path.getsize(os.path.join(HERE, 'rival.glb')) // 1024, 'KB')
+out = os.path.join(HERE, '..', NAME + '.js')
+with open(out, 'w') as f: f.write('// Made by blender/export_game.py from ' + NAME + '.blend. Do not edit by hand.\nself.' + NAME.upper() + ' = ' + json.dumps({'bones': bones, 'parts': parts, 'tex': {n: texture(i) for n, i in images.items()}}, separators=(',', ':')) + ';\n')
+bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, NAME + '.glb'), export_vertex_color='NAME', export_vertex_color_name='Shade')
+print(NAME + '.js', os.path.getsize(out) // 1024, 'KB, .glb', os.path.getsize(os.path.join(HERE, NAME + '.glb')) // 1024, 'KB')

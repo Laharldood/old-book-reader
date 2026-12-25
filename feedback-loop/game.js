@@ -192,18 +192,28 @@ function paintBoard() {
 }
 const kmh = () => Math.round(g.ball.speed * 3.6);
 
-// ---------- the rocket: warhead up +y, flame down -y ----------
-const rocket = new T.Group(), spin = new T.Group(); scene.add(rocket); rocket.add(spin); rocket.scale.setScalar(1.3);
-{
-  const shell = mat(0x2a2d24, { emissive: 0x0c0d0a }), red = mat(RED, { emissive: 0xa80f1e }), steel = mat(0x8d8f98), add = (geo, m, y) => { const k = mesh(geo, m, spin, 0, y, 0); k.castShadow = true; return k; };
-  add(new T.CylinderGeometry(0.155, 0.155, 0.62, 18), shell, -0.08); add(new T.CylinderGeometry(0.16, 0.16, 0.07, 18), mat(0xf2f5ff), 0.12);
-  add(new T.CylinderGeometry(0.215, 0.155, 0.12, 18), shell, 0.26); add(new T.CylinderGeometry(0.215, 0.215, 0.1, 18), red, 0.37);
-  add(new T.LatheGeometry([[0.215, 0], [0.2, 0.09], [0.16, 0.2], [0.1, 0.31], [0.045, 0.37], [0, 0.385]].map(p => new T.Vector2(...p)), 18), red, 0.42);
-  add(new T.SphereGeometry(0.075, 14, 10), mat(0xffffff, { emissive: 0x808080 }), 0.755); add(new T.CylinderGeometry(0.12, 0.17, 0.16, 16, 1, true), steel, -0.46).material.side = T.DoubleSide;
-  const f = new T.Shape(); f.moveTo(0.13, 0.05); f.lineTo(0.46, -0.22); f.lineTo(0.46, -0.46); f.lineTo(0.13, -0.3);
-  for (let k = 0; k < 4; k++) { const a = add(new T.ExtrudeGeometry(f, { depth: 0.035, bevelEnabled: false }), red, -0.12); a.rotation.y = k * Math.PI / 2; }
+// Models made in Blender (blender/*.blend, exported to rival.js and rocket.js): rigid parts on a skeleton, one flat pixel sheet, and sheets of faces.
+const raw = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)), lin = Float32Array.from({ length: 256 }, (_, k) => k / 255 <= 0.04045 ? k / 255 / 12.92 : ((k / 255 + 0.055) / 1.055) ** 2.4);
+function model(M, root) {
+  const rig = {}, sheets = {}, parts = {};
+  for (const [n, { w, h, pal, px }] of Object.entries(M.tex)) {
+    const q = raw(px), d = new Uint8Array(w * h * 4); q.forEach((k, i) => { if (k < 255) d.set([pal[k * 3], pal[k * 3 + 1], pal[k * 3 + 2], 255], i * 4); });
+    const t = new T.DataTexture(d, w, h), flat = !n.endsWith('_color'); t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true;
+    sheets[n.split('_')[1]] = new T.MeshBasicMaterial({ map: t, vertexColors: true, alphaTest: 0.5, side: T.DoubleSide, polygonOffset: flat, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  for (const n of Object.keys(M.bones)) rig[n] = new T.Group();
+  for (const [n, { at, parent }] of Object.entries(M.bones)) { const o = parent ? M.bones[parent].at : [0, 0, 0]; rig[n].position.set(at[0] - o[0], at[1] - o[1], at[2] - o[2]); (parent ? rig[parent] : root).add(rig[n]); }
+  for (const [n, { bone, tex, p, u, c }] of Object.entries(M.parts)) {
+    const k = new T.BufferGeometry(); k.setAttribute('position', new T.BufferAttribute(Float32Array.from(new Int16Array(raw(p).buffer), x => x / 8192), 3)); k.setAttribute('uv', new T.BufferAttribute(new Uint16Array(raw(u).buffer), 2, true)); k.setAttribute('color', new T.BufferAttribute(Float32Array.from(raw(c), x => lin[x]), 3));
+    parts[n] = mesh(k, sheets[tex.split('_')[1]], rig[bone]); parts[n].castShadow = tex.endsWith('_color');
+  }
+  return { rig, parts, pick: (sheet, n, cols, rows) => sheets[sheet].map.offset.set(n % cols / cols, -Math.floor(n / cols) / rows) };
 }
-const flame = mesh(new T.ConeGeometry(0.13, 0.7, 12, 1, true), new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }), rocket, 0, -0.85, 0); flame.rotation.x = Math.PI;
+
+// ---------- the rocket: nose up +y, flame down -y, its back towards +z ----------
+const rocket = new T.Group(), spin = new T.Group(); scene.add(rocket); rocket.add(spin); rocket.scale.setScalar(1.3);
+const ammo = model(self.ROCKET, spin), REYES = { angry: 0, furious: 1, wide: 2, shut: 3, happy: 4, dizzy: 5, sly: 6, star: 7 }, RMOUTH = { grin: 0, bite: 1, open: 2, roar: 3, flat: 4, wavy: 5, small: 6, tongue: 7 };
+let roll = 0, dazed = 0; const side = new T.Vector3(1, 0, 0), back = new T.Vector3(), facing = new T.Matrix4();
 const core = sprite(soft, 0xfff0b8, { blending: T.AdditiveBlending }); core.position.y = -0.6; core.scale.setScalar(0.7); rocket.add(core);
 const aura = sprite(soft, RED, { opacity: 0.5, fog: false }); scene.add(aura);
 const under = mesh(new T.CircleGeometry(0.45, 24), new T.MeshBasicMaterial({ color: 0x05061a, transparent: true, opacity: 0.6, depthWrite: false })); under.rotation.x = -Math.PI / 2; under.position.y = 0.02;
@@ -241,25 +251,11 @@ function horn(parent, col) {
   add(new T.LatheGeometry([[0.085, 0], [0.095, 0.12], [0.125, 0.26], [0.18, 0.36], [0.25, 0.42]].map(p => new T.Vector2(...p)), 20), m, 0, 0, 0.02, -H); add(new T.TorusGeometry(0.25, 0.02, 6, 24), c, 0, 0, -0.4); add(new T.CylinderGeometry(0.11, 0.098, 0.06, 18, 1, true), c, 0, 0, -0.14, -H);
   add(new T.SphereGeometry(0.07, 12, 8), k, 0, 0, -0.26); add(new T.CylinderGeometry(0.045, 0.05, 0.34, 10), k, 0, -0.24, 0.12, 0.2); return d;
 }
-// The rival: modelled in blender/rival.blend, exported to rival.js. Rigid parts on a skeleton, one flat pixel sheet, two face sheets.
-const foe = new T.Group(), body = new T.Group(), rig = {}; scene.add(foe); foe.add(body);
-const EYES = { open: 0, half: 1, shut: 2, happy: 3, angry: 4, wide: 5, dizzy: 6 }, MOUTH = { smile: 0, smirk: 5, wavy: 6, smallO: 8, open: 12, shout: 13, laugh: 14, grit: 15 }, sheets = {};
-{
-  const raw = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)), M = self.RIVAL;
-  for (const [n, { w, h, pal, px }] of Object.entries(M.tex)) {
-    const q = raw(px), d = new Uint8Array(w * h * 4); q.forEach((k, i) => { if (k < 255) d.set([pal[k * 3], pal[k * 3 + 1], pal[k * 3 + 2], 255], i * 4); });
-    const t = new T.DataTexture(d, w, h); t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true;
-    sheets[n] = new T.MeshBasicMaterial({ map: t, vertexColors: true, alphaTest: 0.5, side: T.DoubleSide, polygonOffset: n !== 'rival_color', polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  }
-  for (const n of Object.keys(M.bones)) rig[n] = new T.Group();
-  for (const [n, { at, parent }] of Object.entries(M.bones)) { const o = parent ? M.bones[parent].at : [0, 0, 0]; rig[n].position.set(at[0] - o[0], at[1] - o[1], at[2] - o[2]); (parent ? rig[parent] : body).add(rig[n]); }
-  const lin = Float32Array.from({ length: 256 }, (_, k) => k / 255 <= 0.04045 ? k / 255 / 12.92 : ((k / 255 + 0.055) / 1.055) ** 2.4);
-  for (const [n, { bone, tex, p, u, c }] of Object.entries(M.parts)) {
-    const k = new T.BufferGeometry(); k.setAttribute('position', new T.BufferAttribute(Float32Array.from(new Int16Array(raw(p).buffer), x => x / 8192), 3)); k.setAttribute('uv', new T.BufferAttribute(new Uint16Array(raw(u).buffer), 2, true)); k.setAttribute('color', new T.BufferAttribute(Float32Array.from(raw(c), x => lin[x]), 3));
-    const m = mesh(k, sheets[tex], rig[bone]); m.castShadow = tex === 'rival_color'; if (n === 'horn') m.rotation.z = Math.PI;
-  }
-}
-const look2 = (eyes, mouth) => { sheets.rival_eyes.map.offset.set(eyes % 2 / 2, -(eyes >> 1) / 4); sheets.rival_mouths.map.offset.set(mouth % 4 / 4, -(mouth >> 2) / 4); };
+// The rival
+const foe = new T.Group(), body = new T.Group(); scene.add(foe); foe.add(body);
+const EYES = { open: 0, half: 1, shut: 2, happy: 3, angry: 4, wide: 5, dizzy: 6 }, MOUTH = { smile: 0, smirk: 5, wavy: 6, smallO: 8, open: 12, shout: 13, laugh: 14, grit: 15 };
+const him3d = model(self.RIVAL, body), rig = him3d.rig; him3d.parts.horn.rotation.z = Math.PI;
+const look2 = (eyes, mouth) => { him3d.pick('eyes', eyes, 2, 4); him3d.pick('mouths', mouth, 4, 4); };
 let shout = 0;
 const mark = mesh(new T.ConeGeometry(0.22, 0.4, 4), lit(RED), foe, 0, 2.75, 0); mark.rotation.x = Math.PI;
 const hand = new T.Group(); hand.scale.setScalar(0.5); cam.add(hand);
@@ -371,9 +367,9 @@ function react() {
       burst(b, 12 + heat * 14 | 0, e.perfect ? 0xffffff : e.i ? BOT : YOU, 5 + heat * 6); paintBoard();
       if (!e.i) { shake = 0.05 + heat * 0.12; if (e.perfect) { say('Perfect'); sayT = 0.6; } }
       tone(170 + heat * 300, 55, 0.18, 0.28, 'square', b); tone(900 + heat * 900, 300, 0.07, 0.12, 'triangle', b);
-    } else if (e.type === 'release') { tone(300, 900 + heat * 900, 0.1, 0.12, 'sawtooth', b); }
+    } else if (e.type === 'release') { roll = 1; dazed = 0; tone(300, 900 + heat * 900, 0.1, 0.12, 'sawtooth', b); }
     else if (e.type === 'serve') tone(500, 1000, 0.12, 0.14, 'square', b);
-    else if (e.type === 'bounce') { ripple(b, e.wall); burst(b, 5, 0xffffff, 3, 0.2); tone(220, 130, 0.07, 0.2, 'triangle', b); }
+    else if (e.type === 'bounce') { dazed = 0.3; ripple(b, e.wall); burst(b, 5, 0xffffff, 3, 0.2); tone(220, 130, 0.07, 0.2, 'triangle', b); }
     else if (e.type === 'swing') { if (!e.i) swingT = 0; else shout = 0.4; blow(g.p[e.i]); tone(700, 160, 0.16, 0.07, 'sawtooth', S.eye(g.p[e.i])); }
     else if (e.type === 'jump' && !e.i) tone(220, 400, 0.08, 0.04, 'triangle');
     else if (e.type === 'dash' && !e.i) tone(160, 520, 0.1, 0.05, 'sawtooth');
@@ -417,9 +413,15 @@ function draw(t, dt) {
   // rocket: while it is held it turns to face where it will be sent
   rocket.visible = under.visible = aura.visible = playing;
   if (g.hold) { const p = g.p[g.hold.by], d = S.dirOf(p.yaw, p.pitch); aimV.lerp(v3.set(d.x, d.y, d.z), Math.min(1, dt * 22)); if (aimV.lengthSq() < 0.01) aimV.copy(v3); aimV.normalize(); } else aimV.set(b.d.x, b.d.y, b.d.z);
-  rocket.quaternion.setFromUnitVectors(UP, aimV); const jig = g.hold && !calm.matches ? 0.018 : 0; rocket.position.set(b.x + rnd(-jig, jig), b.y + rnd(-jig, jig), b.z + rnd(-jig, jig));
-  if (live) spin.rotation.y += dt * (g.hold ? 2 : 7);
-  flame.scale.set(1, (g.hold ? 0.3 : 0.9 + heat) * rnd(0.8, 1.15), 1); core.scale.setScalar((0.6 + heat * 0.4) * (1 - froze * 0.6) * rnd(0.85, 1.1));
+  // keep its back to the sky so the face stays upright; straight up or down, hold the last roll
+  v3.crossVectors(aimV, UP); if (v3.lengthSq() > 0.02) side.copy(v3).normalize(); back.crossVectors(side, aimV).normalize(); v3.crossVectors(aimV, back).normalize(); rocket.quaternion.setFromRotationMatrix(facing.makeBasis(v3, aimV, back)); const jig = g.hold && !calm.matches ? 0.018 : 0; rocket.position.set(b.x + rnd(-jig, jig), b.y + rnd(-jig, jig), b.z + rnd(-jig, jig));
+  if (live) { roll = Math.max(0, roll - dt * 1.9); dazed -= dt; }
+  spin.rotation.y = roll * roll * Math.PI * 4 + (calm.matches || g.hold ? 0 : Math.sin(t * 7) * 0.14);
+  ammo.rig.flame.scale.set(1, (g.hold ? 0.3 : 0.6 + heat * 0.7) * rnd(0.85, 1.12), 1); ammo.pick('flame', Math.floor(t * 14) % 4, 4, 1);
+  const puffed = g.hold && !calm.matches ? 1.07 + Math.sin(t * 40) * 0.05 : 1; ammo.rig.warhead.scale.set(puffed, 2 - puffed, puffed);
+  const [re, rm] = g.phase === 'serve' ? (g.t < 0.8 ? ['shut', 'flat'] : ['wide', 'small']) : g.hold ? (g.hold.t / g.hold.dur < 0.5 ? ['wide', 'small'] : ['furious', 'bite']) : dazed > 0 ? ['dizzy', 'wavy'] : b.speed > 32 ? ['furious', 'roar'] : b.speed > 20 ? ['angry', 'open'] : ['sly', 'grin'];
+  ammo.pick('eyes', REYES[re], 4, 2); ammo.pick('mouths', RMOUTH[rm], 2, 4);
+  core.scale.setScalar((0.6 + heat * 0.4) * (1 - froze * 0.6) * rnd(0.85, 1.1));
   aura.position.copy(rocket.position); aura.scale.setScalar(1.7 + heat * 1.1); aura.material.opacity = (0.22 + heat * 0.3) * (1 - froze * 0.7);
   under.position.set(b.x, 0.02, b.z); under.scale.setScalar(1.3 - b.y / 10);
   if (live && g.phase === 'live' && !g.hold) { smoke += b.speed * dt; for (let n = 0; smoke > 0.42 && n < 6; n++) { smoke -= 0.42; const q = 0.75 + smoke; puff(b.x - b.d.x * q, b.y - b.d.y * q, b.z - b.d.z * q, rnd(-0.3, 0.3), rnd(0, 0.5), rnd(-0.3, 0.3), rnd(0.7, 1.1), 0.32, 0.95, n % 2 ? 0x9a8cab : 0xc9bcd6, 0.62); } }
