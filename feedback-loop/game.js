@@ -241,27 +241,26 @@ function horn(parent, col) {
   add(new T.LatheGeometry([[0.085, 0], [0.095, 0.12], [0.125, 0.26], [0.18, 0.36], [0.25, 0.42]].map(p => new T.Vector2(...p)), 20), m, 0, 0, 0.02, -H); add(new T.TorusGeometry(0.25, 0.02, 6, 24), c, 0, 0, -0.4); add(new T.CylinderGeometry(0.11, 0.098, 0.06, 18, 1, true), c, 0, 0, -0.14, -H);
   add(new T.SphereGeometry(0.07, 12, 8), k, 0, 0, -0.26); add(new T.CylinderGeometry(0.045, 0.05, 0.34, 10), k, 0, -0.24, 0.12, 0.2); return d;
 }
-// The bot: a drawn face, cable twin tails, big headphones, bigger jacket.
-const foe = new T.Group(), body = new T.Group(), parts = {}; scene.add(foe); foe.add(body);
-const face = f => new T.MeshBasicMaterial({ map: paint(256, 256, c => { c.fillStyle = '#e8ebff'; c.fillRect(0, 0, 256, 256); f(c); }) }), blush = c => { c.fillStyle = '#8f7bff70'; for (const x of [44, 212]) for (let k = -1; k < 2; k++) c.fillRect(x + k * 10 - 2, 160, 4, 14); };
-const FACES = {
-  open: face(c => { drawEye(c, 74, 112, 0.86, -1, '#7a5cff'); drawEye(c, 182, 112, 0.86, 1, '#7a5cff'); blush(c); c.strokeStyle = '#1a1440'; c.lineWidth = 5; c.beginPath(); c.moveTo(114, 196); c.quadraticCurveTo(128, 206, 142, 194); c.stroke(); }),
-  shut: face(c => { drawEye(c, 74, 112, 0.86, -1, '', 0); drawEye(c, 182, 112, 0.86, 1, '', 0); blush(c); c.strokeStyle = '#1a1440'; c.lineWidth = 5; c.beginPath(); c.moveTo(114, 196); c.quadraticCurveTo(128, 206, 142, 194); c.stroke(); }),
-  out: face(c => { c.strokeStyle = '#1a1440'; c.lineWidth = 13; for (const x of [74, 182]) { c.beginPath(); c.moveTo(x - 28, 86); c.lineTo(x + 28, 140); c.moveTo(x + 28, 86); c.lineTo(x - 28, 140); c.stroke(); } c.fillStyle = '#1a1440'; c.beginPath(); c.ellipse(128, 200, 16, 20, 0, 0, 7); c.fill(); }),
-};
+// The rival: modelled in blender/rival.blend, exported to rival.js. Rigid parts on a skeleton, one flat pixel sheet, two face sheets.
+const foe = new T.Group(), body = new T.Group(), rig = {}; scene.add(foe); foe.add(body);
+const EYES = { open: 0, half: 1, shut: 2, happy: 3, angry: 4, wide: 5, dizzy: 6 }, MOUTH = { smile: 0, smirk: 5, wavy: 6, smallO: 8, open: 12, shout: 13, laugh: 14, grit: 15 }, sheets = {};
 {
-  const coat = mat(0xd9dcff, { emissive: 0x4a4790 }), dark = mat(0x15173a), pale = mat(0xeef1ff, { emissive: 0x2a2f58 }), hair = mat(0xb18cff, { emissive: 0x3a2378 }), glow = lit(BOT), skin = mat(0xe8ebff, { emissive: 0x5a5f88 }), add = (geo, m, p, x, y, z) => { const k = mesh(geo, m, p, x, y, z); k.castShadow = true; return k; };
-  add(new T.CylinderGeometry(0.24, 0.42, 0.78, 12), coat, body, 0, 1.02, 0); add(new T.CylinderGeometry(0.425, 0.43, 0.07, 12), glow, body, 0, 0.66, 0); box(0.05, 0.7, 0.02, dark, body, 0, 1.02, -0.345).rotation.x = -0.22; add(new T.TorusGeometry(0.2, 0.08, 8, 16), dark, body, 0, 1.37, 0).rotation.x = Math.PI / 2;
-  const head = parts.head = new T.Group(); head.position.y = 1.7; body.add(head); add(new T.SphereGeometry(0.29, 20, 16), skin, head, 0, 0, 0);
-  parts.face = mesh(new T.SphereGeometry(0.295, 20, 16, Math.PI * 1.5 - 0.95, 1.9, 0.85, 1.6), FACES.open, head);
-  add(new T.SphereGeometry(0.335, 18, 12, 0, Math.PI * 2, 0, 1.15), hair, head, 0, 0.02, 0.02); add(new T.SphereGeometry(0.33, 18, 14, 0, Math.PI, 0, 2.2), hair, head, 0, 0.0, 0.03);
-  for (const [x, l, a] of [[-0.2, 0.3, 0.25], [-0.09, 0.22, 0.1], [0.03, 0.26, -0.05], [0.13, 0.2, -0.12], [0.22, 0.32, -0.25]]) { const b = add(new T.ConeGeometry(0.075, l, 5), hair, head, x, 0.17, -0.25); b.rotation.set(Math.PI + 0.25, 0, a); }
-  add(new T.TorusGeometry(0.35, 0.035, 8, 24, Math.PI), pale, head, 0, 0.02, 0); for (const s of [-1, 1]) { add(new T.CylinderGeometry(0.14, 0.14, 0.1, 16), pale, head, s * 0.34, 0, 0).rotation.z = Math.PI / 2; add(new T.CylinderGeometry(0.09, 0.09, 0.12, 14), glow, head, s * 0.35, 0, 0).rotation.z = Math.PI / 2; }
-  parts.tails = [-1, 1].map(s => { const a = new T.Group(); a.position.set(s * 0.28, 0.2, 0.12); head.add(a); let p = a; const seg = []; for (let k = 0; k < 6; k++) { const q = new T.Group(); q.position.set(k ? 0 : s * 0.05, k ? -0.17 : 0, 0); p.add(q); add(k % 2 ? new T.CylinderGeometry(0.085 - k * 0.008, 0.075 - k * 0.008, 0.19, 8) : new T.CylinderGeometry(0.1 - k * 0.008, 0.09 - k * 0.008, 0.19, 8), k === 1 ? glow : hair, q, 0, -0.08, 0); p = q; seg.push(q); } return { s, seg }; });
-  parts.legs = [-0.14, 0.14].map(x => { const l = new T.Group(); l.position.set(x, 0.7, 0); body.add(l); add(new T.CylinderGeometry(0.09, 0.12, 0.46, 8), dark, l, 0, -0.24, 0); add(new T.CylinderGeometry(0.13, 0.15, 0.22, 10), pale, l, 0, -0.52, 0); box(0.28, 0.1, 0.44, pale, l, 0, -0.64, -0.07); return l; });
-  parts.arm = new T.Group(); parts.arm.position.set(0.34, 1.24, 0); body.add(parts.arm); add(new T.CylinderGeometry(0.13, 0.09, 0.44, 8), coat, parts.arm, 0, 0, -0.2).rotation.x = Math.PI / 2; const d = horn(parts.arm, BOT); d.position.set(0, 0.22, -0.52); d.scale.setScalar(1.15);
-  const o = new T.Group(); o.position.set(-0.32, 1.24, 0); o.rotation.set(-0.35, 0, -0.25); body.add(o); add(new T.CylinderGeometry(0.09, 0.14, 0.5, 8), coat, o, 0, -0.24, 0);
+  const raw = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)), M = self.RIVAL;
+  for (const [n, { w, h, pal, px }] of Object.entries(M.tex)) {
+    const q = raw(px), d = new Uint8Array(w * h * 4); q.forEach((k, i) => { if (k < 255) d.set([pal[k * 3], pal[k * 3 + 1], pal[k * 3 + 2], 255], i * 4); });
+    const t = new T.DataTexture(d, w, h); t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true;
+    sheets[n] = new T.MeshBasicMaterial({ map: t, vertexColors: true, alphaTest: 0.5, side: T.DoubleSide, polygonOffset: n !== 'rival_color', polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  for (const n of Object.keys(M.bones)) rig[n] = new T.Group();
+  for (const [n, { at, parent }] of Object.entries(M.bones)) { const o = parent ? M.bones[parent].at : [0, 0, 0]; rig[n].position.set(at[0] - o[0], at[1] - o[1], at[2] - o[2]); (parent ? rig[parent] : body).add(rig[n]); }
+  const lin = Float32Array.from({ length: 256 }, (_, k) => k / 255 <= 0.04045 ? k / 255 / 12.92 : ((k / 255 + 0.055) / 1.055) ** 2.4);
+  for (const [n, { bone, tex, p, u, c }] of Object.entries(M.parts)) {
+    const k = new T.BufferGeometry(); k.setAttribute('position', new T.BufferAttribute(Float32Array.from(new Int16Array(raw(p).buffer), x => x / 8192), 3)); k.setAttribute('uv', new T.BufferAttribute(new Uint16Array(raw(u).buffer), 2, true)); k.setAttribute('color', new T.BufferAttribute(Float32Array.from(raw(c), x => lin[x]), 3));
+    const m = mesh(k, sheets[tex], rig[bone]); m.castShadow = tex === 'rival_color'; if (n === 'horn') m.rotation.z = Math.PI;
+  }
 }
+const look2 = (eyes, mouth) => { sheets.rival_eyes.map.offset.set(eyes % 2 / 2, -(eyes >> 1) / 4); sheets.rival_mouths.map.offset.set(mouth % 4 / 4, -(mouth >> 2) / 4); };
+let shout = 0;
 const mark = mesh(new T.ConeGeometry(0.22, 0.4, 4), lit(RED), foe, 0, 2.75, 0); mark.rotation.x = Math.PI;
 const hand = new T.Group(); hand.scale.setScalar(0.5); cam.add(hand);
 { horn(hand, YOU); const glove = mat(0x1d1f45, { emissive: 0x0c0d24 }), cuff = mat(YOU, { emissive: YOU, emissiveIntensity: 0.3 }); for (let k = 0; k < 4; k++) mesh(new T.CapsuleGeometry(0.034, 0.09, 3, 8), glove, hand, 0, -0.16 - k * 0.06, 0.1).rotation.z = Math.PI / 2; mesh(new T.CapsuleGeometry(0.055, 0.1, 4, 8), glove, hand, 0.05, -0.25, 0.2); const a = mesh(new T.CylinderGeometry(0.085, 0.13, 0.6, 10), glove, hand, 0.08, -0.46, 0.42); a.rotation.x = -0.9; const b = mesh(new T.CylinderGeometry(0.095, 0.1, 0.05, 10), cuff, hand, 0.08, -0.34, 0.27); b.rotation.x = -0.9; }
@@ -367,6 +366,7 @@ function react() {
     const b = g.ball, heat = Math.min(1, (b.speed - 10) / 40);
     if (e.type === 'round') { yaw = g.p[0].yaw; pitch = 0.05; boardMsg = ''; glitch = 0.25; paintBoard(); }
     else if (e.type === 'hit') {
+      if (e.i) shout = 0.9;
       glitch = 0.35 + heat * 0.65;
       burst(b, 12 + heat * 14 | 0, e.perfect ? 0xffffff : e.i ? BOT : YOU, 5 + heat * 6); paintBoard();
       if (!e.i) { shake = 0.05 + heat * 0.12; if (e.perfect) { say('Perfect'); sayT = 0.6; } }
@@ -374,7 +374,7 @@ function react() {
     } else if (e.type === 'release') { tone(300, 900 + heat * 900, 0.1, 0.12, 'sawtooth', b); }
     else if (e.type === 'serve') tone(500, 1000, 0.12, 0.14, 'square', b);
     else if (e.type === 'bounce') { ripple(b, e.wall); burst(b, 5, 0xffffff, 3, 0.2); tone(220, 130, 0.07, 0.2, 'triangle', b); }
-    else if (e.type === 'swing') { if (!e.i) swingT = 0; blow(g.p[e.i]); tone(700, 160, 0.16, 0.07, 'sawtooth', S.eye(g.p[e.i])); }
+    else if (e.type === 'swing') { if (!e.i) swingT = 0; else shout = 0.4; blow(g.p[e.i]); tone(700, 160, 0.16, 0.07, 'sawtooth', S.eye(g.p[e.i])); }
     else if (e.type === 'jump' && !e.i) tone(220, 400, 0.08, 0.04, 'triangle');
     else if (e.type === 'dash' && !e.i) tone(160, 520, 0.1, 0.05, 'sawtooth');
     else if (e.type === 'ko') {
@@ -403,10 +403,16 @@ function draw(t, dt) {
   // the bot
   foe.position.set(him.x, him.y, him.z); foe.rotation.y = him.yaw;
   body.rotation.x = him.out ? Math.min(1.5, g.t * 6) : 0; body.position.y = him.out ? Math.min(0.25, g.t) : Math.abs(Math.sin(him.run * 1.8)) * 0.05;
-  parts.head.rotation.x = him.pitch * 0.7; parts.arm.rotation.x = him.pitch; blink -= dt; if (blink < -0.13) blink = rnd(1.5, 4);
-  parts.face.material = him.out ? FACES.out : blink < 0 ? FACES.shut : FACES.open; 
-  const sp = Math.hypot(him.vx, him.vz), a = him.ground ? Math.sin(him.run * 1.8) * Math.min(0.8, sp * 0.14) : 0.5; parts.legs[0].rotation.x = a; parts.legs[1].rotation.x = -a;
-  const fwd = him.vx * Math.sin(him.yaw) + him.vz * Math.cos(him.yaw); for (const q of parts.tails) q.seg.forEach((n, i) => { n.rotation.x = Math.max(-0.35, Math.min(0.3, fwd * -0.03 - him.vy * 0.03)) + Math.sin(t * 5 - i * 0.7) * 0.05; n.rotation.z = q.s * (i ? 0.05 : 0.5) + Math.sin(t * 3 - i * 0.6 + q.s) * 0.05; });
+  const sp = Math.hypot(him.vx, him.vz), stride = Math.min(0.85, sp * 0.14), step = Math.sin(him.run * 1.8), swing = him.sw >= 0 && him.sw < 0.3 ? 1 : 0, ease = 1 - Math.exp(-dt * 26);
+  const turn = (n, x, z = 0) => { const q = rig[n].rotation; q.x += (x - q.x) * ease; q.z += (z - q.z) * ease; };
+  for (const [n, k] of [['L', 1], ['R', -1]]) { const a = him.ground ? step * k * stride : k * 0.35 + 0.35; turn('leg' + n, a); turn('shin' + n, him.ground ? -Math.max(0, -Math.cos(him.run * 1.8) * k) * stride * 1.3 : -0.9); }
+  const up = swing ? 1.45 : 0.35, bend = swing ? 0.05 : 1.2; turn('armR', up, 0.14); turn('foreR', bend); rig.horn.rotation.x = him.pitch - rig.armR.rotation.x - rig.foreR.rotation.x;
+  turn('armL', him.out ? 2.6 : him.ground ? -step * stride * 0.8 : 0.6, him.ground ? -0.22 : -1.1); turn('foreL', 0.35 + stride * 0.7); turn('torso', him.ground ? -stride * 0.14 : 0); rig.head.rotation.x = him.pitch * 0.7;
+  const fwd = him.vx * Math.sin(him.yaw) + him.vz * Math.cos(him.yaw); for (let k = 1; k < 6; k++) { const q = rig['tail' + k].rotation; q.x = Math.max(-0.35, Math.min(0.3, fwd * -0.03 - him.vy * 0.03)) * (k > 1 ? 1 : 0.4) + Math.sin(t * 5 - k * 0.7) * 0.05; q.z = Math.sin(t * 3 - k * 0.6) * 0.05; }
+  blink -= dt; if (blink < -0.13) blink = rnd(1.5, 4); shout -= dt;
+  const near = g.phase === 'live' && b.target === 1 && !g.hold;
+  const [eyes, lips] = him.out ? ['dizzy', 'wavy'] : g.p[0].out ? ['happy', 'laugh'] : shout > 0 ? ['angry', 'shout'] : g.hold && g.hold.by === 0 ? ['wide', 'smallO'] : near ? ['angry', b.speed > 30 ? 'grit' : 'smirk'] : ['open', 'smile'];
+  look2(EYES[blink < 0 && eyes !== 'dizzy' && eyes !== 'happy' ? 'shut' : eyes], MOUTH[lips]);
   const chased = g.hold ? 1 - g.hold.by : b.target; mark.visible = playing && chased === 1; mark.position.y = 2.75 + Math.sin(t * 9) * 0.07; mark.rotation.y = t * 3;
   // rocket: while it is held it turns to face where it will be sent
   rocket.visible = under.visible = aura.visible = playing;
