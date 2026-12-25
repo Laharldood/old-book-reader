@@ -4,7 +4,7 @@ const cv = $('c'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const YOU = 0x5ff0ff, BOT = 0xb18cff;
 
 // ---------- settings ----------
-const set = { cfg: { ...S.PRESETS.hybrid }, preset: 'hybrid', level: 'easy', preview: true, sound: true, sens: 1, fov: 80, glitch: 0.6, pixel: 2.5, music: 0.7 };
+const set = { cfg: { ...S.PRESETS.hybrid }, preset: 'hybrid', level: 'easy', preview: true, sound: true, repeat: true, sens: 1, fov: 80, glitch: 0.6, pixel: 2.5, music: 0.7 };
 const ABOUT = {
   hybrid: 'Homing rocket, bendable shots, and a freeze that grows with speed.',
   rocket: 'Close to TF2 Dodgeball: faster, sharper homing and almost no freeze.',
@@ -20,7 +20,7 @@ function adopt(o) {
   for (const [k, , lo, hi] of VIEW) set[k] = num(o[k], lo, hi, set[k]);
   if (o.preset === '' || Object.hasOwn(S.PRESETS, o.preset)) set.preset = o.preset;
   if (Object.hasOwn(S.LEVELS, o.level)) set.level = o.level;
-  for (const k of ['preview', 'sound']) if (typeof o[k] === 'boolean') set[k] = o[k];
+  for (const k of ['preview', 'sound', 'repeat']) if (typeof o[k] === 'boolean') set[k] = o[k];
 }
 try { adopt(JSON.parse(localStorage.getItem('feedback-loop'))); } catch {}
 const save = () => { try { localStorage.setItem('feedback-loop', JSON.stringify(set)); } catch {} };
@@ -34,13 +34,13 @@ function show() {
   document.querySelectorAll('[data-l]').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === set.level));
   document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === set.preset));
   $('about').textContent = ABOUT[set.preset] || 'Your own mix.';
-  $('preview').checked = set.preview; $('sound').checked = set.sound;
+  $('preview').checked = set.preview; $('sound').checked = set.sound; $('repeat').checked = set.repeat;
 }
 for (const [k] of TUNE) $('t-' + k).addEventListener('input', e => { set.cfg[k] = +e.target.value; set.preset = ''; show(); save(); });
 for (const [k] of VIEW) $('t-' + k).addEventListener('input', e => { set[k] = +e.target.value; show(); save(); resize(); });
 $('levels').addEventListener('click', e => { const l = e.target.dataset.l; if (l) { set.level = l; show(); save(); } });
 $('presets').addEventListener('click', e => { const p = e.target.dataset.p; if (p) { Object.assign(set.cfg, S.PRESETS[p]); set.preset = p; show(); save(); } });
-for (const k of ['preview', 'sound']) $(k).addEventListener('change', e => { set[k] = e.target.checked; save(); });
+for (const k of ['preview', 'sound', 'repeat']) $(k).addEventListener('change', e => { set[k] = e.target.checked; save(); });
 
 // ---------- sound: everything is placed left or right of where you look ----------
 let ac = null;
@@ -71,7 +71,7 @@ function loops(level, state) {
   const t = ac.currentTime, b = g.ball, d = S.sub(b, S.eye(g.p[0])), l = S.len(d) || 1;
   roar.v.gain.setTargetAtTime(set.sound ? level * 0.55 : 0, t, 0.04); roar.f.frequency.setTargetAtTime(500 + b.speed * 45, t, 0.05);
   roar.p?.pan.setTargetAtTime(Math.max(-1, Math.min(1, (d.x * Math.cos(yaw) - d.z * Math.sin(yaw)) / l)), t, 0.03);
-  tunes.tick(t, { ...state, vol: set.sound ? set.music : 0 });
+  tunes.tick(t, { ...state, vol: set.sound ? set.music : 0, repeat: set.repeat });
 }
 
 // ---------- state ----------

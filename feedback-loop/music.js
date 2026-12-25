@@ -1,5 +1,6 @@
 // The match plays its own breakcore. Everything is synthesized here: no samples.
-// tick(now, state) schedules a little ahead of `now`. state: { play, heat 0..1, hold null or 0..1, vol }.
+// tick(now, state) schedules a little ahead of `now`. state: { play, heat 0..1, hold null or 0..1, vol, repeat }.
+// repeat: a hit stops the beat and repeats one drum until the rocket lets go. Off, the beat plays on.
 self.Music = function (ac, dest) {
   const SR = ac.sampleRate;
   const make = (sec, f) => { const b = ac.createBuffer(1, Math.ceil(sec * SR), SR), d = b.getChannelData(0); let held = 0; for (let i = 0; i < d.length; i++) { if (i % 2 === 0) held = Math.round(f(i / SR, i / d.length) * 40) / 40; d[i] = held * Math.min(1, (d.length - i) / 200); } return b; };
@@ -30,12 +31,13 @@ self.Music = function (ac, dest) {
   plan(0);
   const kickAt = (t, vol, rate) => { hit(kick, t, vol, rate); beats.push(t); };
   return {
-    tick(now, { play, heat, hold, vol }) {
+    tick(now, { play, heat, hold, vol, repeat = true }) {
+      const stick = repeat && hold !== null;
       const t0 = now + 0.02;
       out.gain.setTargetAtTime(vol * (play ? 0.75 : 0.45), now, 0.08);
       tune.frequency.setTargetAtTime(hold !== null ? 260 : play ? 1500 + heat * 4500 : 900, now, 0.04);
-      if (hold !== null !== held) {
-        held = hold !== null; next = t0;
+      if (stick !== held) {
+        held = stick; next = t0;
         if (held) stutter = [snare, kick, ghost, snare][Math.floor(Math.random() * 4)];
         else if (play) { step = 0; plan(heat); hit(crash, t0, 0.3); }
       }
