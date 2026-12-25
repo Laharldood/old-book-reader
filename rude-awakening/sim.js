@@ -1,4 +1,4 @@
-// Deep End 3D: game rules only. No drawing, no input devices, no page.
+// Rude Awakening: game rules only. `ball` is the rocket. No drawing, no input devices, no page.
 // Units are metres and seconds. y is up. Yaw 0 looks towards -z.
 (function (root) {
   const ROOM = { x: 8, z: 14, h: 8 };            // half width, half length, height
