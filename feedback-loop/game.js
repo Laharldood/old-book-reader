@@ -220,13 +220,15 @@ const under = mesh(new T.CircleGeometry(0.45, 24), new T.MeshBasicMaterial({ col
 const UP = new T.Vector3(0, 1, 0), v3 = new T.Vector3(), aimV = new T.Vector3();
 
 // ---------- puffs: smoke, air, sparks, explosions ----------
+function pixels(n, at) { const d = new Uint8Array(n * n * 4), c = new T.Color(); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const h = at(x - n / 2 + 0.5, y - n / 2 + 0.5); if (h != null) d.set([h >> 16, h >> 8 & 255, h & 255, 255], (y * n + x) * 4); } const t = new T.DataTexture(d, n, n); t.encoding = T.sRGBEncoding; t.needsUpdate = true; return t; }
+const cloud = pixels(20, (x, y) => Math.hypot(x, y) < 7.6 + 1.6 * Math.sin(Math.atan2(y, x) * 5) ? 0xffffff : null);
 const puffs = Array.from({ length: 170 }, () => { const s = sprite(soft); s.visible = false; scene.add(s); return { s, v: new T.Vector3(), t: 1, life: 0, a: 0, b: 0, o: 0 }; });
 let puffN = 0;
-function puff(x, y, z, vx, vy, vz, life, from, to, col, o = 0.6, glow = false) {
+function puff(x, y, z, vx, vy, vz, life, from, to, col, o = 0.6, glow = false, map = cloud) {
   const p = puffs[puffN++ % puffs.length]; p.s.position.set(x, y, z); p.v.set(vx, vy, vz); Object.assign(p, { t: 0, life, a: from, b: to, o });
-  p.s.material.color.setHex(col); p.s.material.blending = glow ? T.AdditiveBlending : T.NormalBlending; p.s.visible = true;
+  p.s.material.map = map; p.s.material.color.setHex(col); p.s.material.blending = glow ? T.AdditiveBlending : T.NormalBlending; p.s.visible = true;
 }
-const burst = (at, n, col, v, size = 0.3) => { for (let k = 0; k < n; k++) { v3.randomDirection().multiplyScalar(v * rnd(0.3, 1)); puff(at.x, at.y, at.z, v3.x, v3.y, v3.z, rnd(0.3, 0.7), size, size * 0.3, col, 0.95); } };
+const burst = (at, n, col, v, size = 0.3) => { for (let k = 0; k < n; k++) { v3.randomDirection().multiplyScalar(v * rnd(0.3, 1)); puff(at.x, at.y, at.z, v3.x, v3.y, v3.z, rnd(0.3, 0.7), size, size * 0.3, col, 1, false, spark); } };
 function boom(at) {
   puff(at.x, at.y, at.z, 0, 0, 0, 0.16, 2, 5, 0xff8a6a, 0.8, true);
   for (let k = 0; k < 14; k++) { v3.randomDirection().multiplyScalar(rnd(2, 7)); puff(at.x, at.y, at.z, v3.x, v3.y, v3.z, rnd(0.25, 0.5), 1, 2, RED, 0.95); }
@@ -234,23 +236,31 @@ function boom(at) {
 }
 const waves = Array.from({ length: 12 }, () => ({ m: null, t: 9, d: new T.Vector3() })); let waveN = 0;
 function blow(p) { const d = S.dirOf(p.yaw, p.pitch), o = S.eye(p); for (let k = 0; k < 3; k++) { const w = waves[waveN++ % waves.length]; w.t = -k * 0.045; w.d.set(d.x, d.y, d.z); w.m.position.set(o.x + d.x * 0.9, o.y - 0.12 + d.y * 0.9, o.z + d.z * 0.9); w.m.quaternion.setFromUnitVectors(v3.set(0, 0, 1), w.d); w.m.material.color.setHex(p === g.p[0] ? YOU : BOT); } }
-const ringTex = paint(128, 128, c => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(64, 64, 54, 0, 7); c.stroke(); c.lineWidth = 3; c.beginPath(); c.arc(64, 64, 38, 0, 7); c.stroke(); });
-for (const w of waves) { w.m = mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, side: T.DoubleSide })); w.m.visible = false; }
-const ripples = Array.from({ length: 5 }, () => { const m = mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, side: T.DoubleSide })); m.visible = false; return { m, t: 9 }; }); let ripN = 0;
+// Pixel effects: every frame is drawn as square pixels, white inside and the hitter's colour outside, and changes shape instead of fading.
+const spike = (x, y) => (Math.sqrt(Math.abs(x)) + Math.sqrt(Math.abs(y))) ** 2, turned = (x, y) => spike((x + y) * 0.72, (x - y) * 0.72);
+const chips = (x, y, r, half) => { for (let k = 0; k < 8; k++) { const q = k * Math.PI / 4 + 0.39; if (Math.abs(x - Math.cos(q) * r) < half && Math.abs(y - Math.sin(q) * r) < half) return true; } return false; };
+const POP = Object.fromEntries([YOU, BOT].map(col => [col, [
+  (x, y) => spike(x, y) < 14 ? 0xffffff : spike(x, y) < 21 ? col : null,
+  (x, y) => spike(x, y) < 25 || turned(x, y) < 16 ? 0xffffff : spike(x, y) < 32 || turned(x, y) < 25 ? col : null,
+  (x, y) => spike(x, y) < 9 ? null : spike(x, y) < 24 || turned(x, y) < 20 ? 0xffffff : spike(x, y) < 32 || turned(x, y) < 28 ? col : null,
+  (x, y) => { const r = Math.hypot(x, y); return chips(x, y, 21, 2.6) ? 0xffffff : r > 13 && r < 16 ? col : spike(x, y) < 32 && r > 18 ? col : null; },
+  (x, y) => { const r = Math.hypot(x, y); return chips(x, y, 25, 2.1) ? 0xffffff : r > 19 && r < 21 && Math.abs(x) + Math.abs(y) > 23 ? col : null; },
+  (x, y) => chips(x, y, 28.5, 1.1) ? col : null,
+].map(f => pixels(64, f))]));
+const pops = Array.from({ length: 6 }, () => { const s = sprite(POP[YOU][0], 0xffffff, { alphaTest: 0.5, fog: false }); s.visible = false; scene.add(s); return { s, t: 9, col: YOU }; }); let popN = 0;
+function pop(at, col, size) { const p = pops[popN++ % pops.length]; p.t = 0; p.col = col; p.s.position.set(at.x, at.y, at.z); p.s.scale.setScalar(size); p.s.material.rotation = rnd(-0.3, 0.3); }
+const spark = pixels(16, (x, y) => spike(x, y) < 8 ? 0xffffff : null);
+const RING = [(r, x, y) => r > 13 && r < 15.6, (r, x, y) => r > 13.4 && r < 15.6 && Math.abs(Math.abs(x) - Math.abs(y)) > 4, (r, x, y) => r > 13.6 && r < 15.6 && Math.abs(Math.abs(x) - Math.abs(y)) > 12].map(f => pixels(32, (x, y) => f(Math.hypot(x, y), x, y) ? 0xffffff : null)), ringTex = RING[0];
+// shout rings left along the path when a rocket is sent back
+function shoutRings(b, col) { for (let k = 0; k < 3; k++) { const w = waves[waveN++ % waves.length]; w.t = -k * 0.05; w.d.set(b.d.x, b.d.y, b.d.z); w.m.position.set(b.x + b.d.x * k * 0.7, b.y + b.d.y * k * 0.7, b.z + b.d.z * k * 0.7); w.m.quaternion.setFromUnitVectors(v3.set(0, 0, 1), w.d); w.m.material.color.setHex(k ? col : 0xffffff); } }
+for (const w of waves) { w.m = mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: ringTex, transparent: true, alphaTest: 0.5, depthWrite: false, side: T.DoubleSide })); w.m.visible = false; }
+const ripples = Array.from({ length: 5 }, () => { const m = mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: ringTex, transparent: true, alphaTest: 0.5, depthWrite: false, side: T.DoubleSide })); m.visible = false; return { m, t: 9 }; }); let ripN = 0;
 function ripple(b, axis) { const r = ripples[ripN++ % ripples.length]; r.t = 0; r.m.position.set(b.x, b.y, b.z); r.m.rotation.set(axis === 'y' ? Math.PI / 2 : 0, axis === 'x' ? Math.PI / 2 : 0, 0); }
 const dots = Array.from({ length: 26 }, () => { const m = mesh(new T.SphereGeometry(0.1, 10, 8), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })); m.visible = false; return m; });
 const halo = mesh(new T.TorusGeometry(0.62, 0.025, 8, 48), new T.MeshBasicMaterial({ color: 0xffffff }));
 const pointer = new T.Group(); scene.add(pointer); pointer.rotation.order = 'YXZ';
 mesh(new T.CylinderGeometry(0.012, 0.012, 2.6, 6), new T.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.8 }), pointer, 0, 0, -2.2).rotation.x = Math.PI / 2;
 
-// ---------- loudhailer, for both players. The horn points to -z ----------
-function horn(parent, col) {
-  const d = new T.Group(); parent.add(d); const m = mat(0xeef1ff, { emissive: 0x20264a, side: T.DoubleSide }), k = mat(0x11132c), c = mat(col, { emissive: col, emissiveIntensity: 0.35, side: T.DoubleSide });
-  const add = (geo, mm, x, y, z, rx = 0) => { const q = mesh(geo, mm, d, x, y, z); q.rotation.x = rx; q.castShadow = true; return q; }, H = Math.PI / 2;
-  add(new T.CylinderGeometry(0.09, 0.11, 0.24, 16), k, 0, 0, 0.14, H); add(new T.CylinderGeometry(0.075, 0.075, 0.05, 14), c, 0, 0, 0.28, H);
-  add(new T.LatheGeometry([[0.085, 0], [0.095, 0.12], [0.125, 0.26], [0.18, 0.36], [0.25, 0.42]].map(p => new T.Vector2(...p)), 20), m, 0, 0, 0.02, -H); add(new T.TorusGeometry(0.25, 0.02, 6, 24), c, 0, 0, -0.4); add(new T.CylinderGeometry(0.11, 0.098, 0.06, 18, 1, true), c, 0, 0, -0.14, -H);
-  add(new T.SphereGeometry(0.07, 12, 8), k, 0, 0, -0.26); add(new T.CylinderGeometry(0.045, 0.05, 0.34, 10), k, 0, -0.24, 0.12, 0.2); return d;
-}
 // The rival
 const foe = new T.Group(), body = new T.Group(); scene.add(foe); foe.add(body);
 const EYES = { open: 0, half: 1, shut: 2, happy: 3, angry: 4, wide: 5, dizzy: 6 }, MOUTH = { smile: 0, smirk: 5, wavy: 6, smallO: 8, open: 12, shout: 13, laugh: 14, grit: 15 };
@@ -259,7 +269,7 @@ const look2 = (eyes, mouth) => { him3d.pick('eyes', eyes, 2, 4); him3d.pick('mou
 let shout = 0;
 const mark = mesh(new T.ConeGeometry(0.22, 0.4, 4), lit(RED), foe, 0, 2.75, 0); mark.rotation.x = Math.PI;
 const hand = new T.Group(); hand.scale.setScalar(0.5); cam.add(hand);
-{ horn(hand, YOU); const glove = mat(0x1d1f45, { emissive: 0x0c0d24 }), cuff = mat(YOU, { emissive: YOU, emissiveIntensity: 0.3 }); for (let k = 0; k < 4; k++) mesh(new T.CapsuleGeometry(0.034, 0.09, 3, 8), glove, hand, 0, -0.16 - k * 0.06, 0.1).rotation.z = Math.PI / 2; mesh(new T.CapsuleGeometry(0.055, 0.1, 4, 8), glove, hand, 0.05, -0.25, 0.2); const a = mesh(new T.CylinderGeometry(0.085, 0.13, 0.6, 10), glove, hand, 0.08, -0.46, 0.42); a.rotation.x = -0.9; const b = mesh(new T.CylinderGeometry(0.095, 0.1, 0.05, 10), cuff, hand, 0.08, -0.34, 0.27); b.rotation.x = -0.9; }
+const hailer = model(self.HAILER, hand), SCREEN = { idle: 0, alert: 2, charge: 3, win: 6, out: 7 }; for (const m of Object.values(hailer.parts)) m.castShadow = false;
 
 // ---------- picture: few pixels, few colours, and glitches that follow the hits ----------
 let rt, quad, quadCam, mixM;
@@ -364,10 +374,10 @@ function react() {
     else if (e.type === 'hit') {
       if (e.i) shout = 0.9;
       glitch = 0.35 + heat * 0.65;
-      burst(b, 12 + heat * 14 | 0, e.perfect ? 0xffffff : e.i ? BOT : YOU, 5 + heat * 6); paintBoard();
+      pop(b, e.i ? BOT : YOU, e.perfect ? 3.4 : 2.6); burst(b, 6 + heat * 6 | 0, e.i ? BOT : YOU, 5 + heat * 6); paintBoard();
       if (!e.i) { shake = 0.05 + heat * 0.12; if (e.perfect) { say('Perfect'); sayT = 0.6; } }
       tone(170 + heat * 300, 55, 0.18, 0.28, 'square', b); tone(900 + heat * 900, 300, 0.07, 0.12, 'triangle', b);
-    } else if (e.type === 'release') { roll = 1; dazed = 0; tone(300, 900 + heat * 900, 0.1, 0.12, 'sawtooth', b); }
+    } else if (e.type === 'release') { roll = 1; dazed = 0; pop(b, e.i ? BOT : YOU, 1.8); shoutRings(b, e.i ? BOT : YOU); tone(300, 900 + heat * 900, 0.1, 0.12, 'sawtooth', b); }
     else if (e.type === 'serve') tone(500, 1000, 0.12, 0.14, 'square', b);
     else if (e.type === 'bounce') { dazed = 0.3; ripple(b, e.wall); burst(b, 5, 0xffffff, 3, 0.2); tone(220, 130, 0.07, 0.2, 'triangle', b); }
     else if (e.type === 'swing') { if (!e.i) swingT = 0; else shout = 0.4; blow(g.p[e.i]); tone(700, 160, 0.16, 0.07, 'sawtooth', S.eye(g.p[e.i])); }
@@ -395,7 +405,9 @@ function draw(t, dt) {
   const mineHold = g.hold?.by === 0, heat = Math.min(1, Math.max(0, (b.speed - 13) / 35));
   // your loudhailer kicks back when it fires and rattles while it holds the rocket
   swingT += dt; const kick = mineHold ? 0.55 : Math.max(0, 1 - swingT / 0.35), rat = mineHold && !calm.matches ? 0.006 : 0, bob = me.ground ? Math.sin(me.run * 1.8) * 0.014 : 0;
-  hand.position.set(0.42 - kick * 0.03 + rnd(-rat, rat), -0.33 + bob + kick * 0.03 + rnd(-rat, rat), -0.68 + kick * 0.1); hand.rotation.set(0.12 + kick * 0.25, 0.3, 0.06); hand.visible = !me.out;
+  hand.position.set(0.4 - kick * 0.03 + rnd(-rat, rat), -0.235 + bob + kick * 0.02 + rnd(-rat, rat), -0.8 + kick * 0.1); hand.rotation.set(0.1 + kick * 0.25, 0.16, 0.05); hand.visible = !me.out;
+  const honk = mineHold ? 1.05 + (calm.matches ? 0 : Math.sin(t * 40) * 0.04) : 1 + Math.sin(Math.min(1, swingT / 0.22) * Math.PI) * 0.2; hailer.rig.bell.scale.set(honk, honk, 2 - honk);
+  hailer.pick('screens', him.out ? SCREEN.win : mineHold ? SCREEN.charge + Math.min(2, Math.floor(g.hold.t / g.hold.dur * 3)) : g.phase === 'live' && !g.hold && b.target === 0 ? (calm.matches || Math.floor(t * 8) % 3 ? SCREEN.alert : SCREEN.idle) : SCREEN.idle + Math.floor(t * 6) % 2, 4, 2);
   // the bot
   foe.position.set(him.x, him.y, him.z); foe.rotation.y = him.yaw;
   body.rotation.x = him.out ? Math.min(1.5, g.t * 6) : 0; body.position.y = him.out ? Math.min(0.25, g.t) : Math.abs(Math.sin(him.run * 1.8)) * 0.05;
@@ -435,8 +447,9 @@ function draw(t, dt) {
     for (let i = 0; i < 400 && n < dots.length && S.zoneDist(him, q) > 1.4; i++) { S.moveBall(q, him, DT); run += q.speed * DT; if (run > 1.1) { run = 0; const m = dots[n++]; m.visible = true; m.position.set(q.x, q.y, q.z); m.material.opacity = 1 - n / 32; } }
   }
   for (const p of puffs) { if (!p.s.visible) continue; p.t += dt; if (p.t >= p.life) { p.s.visible = false; continue; } const f = p.t / p.life; p.v.multiplyScalar(Math.max(0, 1 - dt * 2.2)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.a + (p.b - p.a) * Math.sqrt(f)); p.s.material.opacity = p.o * (1 - f); }
-  for (const r of ripples) { r.t += dt; r.m.visible = r.t < 0.6; if (r.m.visible) { r.m.scale.setScalar(0.6 + r.t * 7); r.m.material.opacity = 1 - r.t / 0.6; } }
-  for (const w of waves) { w.t += dt; w.m.visible = w.t > 0 && w.t < 0.3; if (w.m.visible) { w.m.position.addScaledVector(w.d, dt * 11); w.m.scale.setScalar(0.4 + w.t * 6); w.m.material.opacity = 0.9 * (1 - w.t / 0.3); } }
+  for (const r of ripples) { r.t += dt; r.m.visible = r.t < 0.6; if (r.m.visible) { r.m.scale.setScalar(0.6 + r.t * 6); r.m.material.map = RING[Math.min(2, Math.floor(r.t / 0.2))]; } }
+  for (const w of waves) { w.t += dt; w.m.visible = w.t > 0 && w.t < 0.3; if (w.m.visible) { w.m.position.addScaledVector(w.d, dt * 11); w.m.scale.setScalar(0.4 + w.t * 6); w.m.material.map = RING[Math.min(2, Math.floor(w.t / 0.1))]; } }
+  for (const p of pops) { p.t += dt; const k = Math.floor(p.t * 18); p.s.visible = k < 6; if (k < 6) p.s.material.map = POP[p.col][k]; }
   // the city listens: speakers jump on the kick drum, chrome turns with the speed
   const beat = calm.matches || !tunes ? 0 : tunes.pulse(ac.currentTime); for (const c of cones) c.scale.setScalar(1 + beat * 0.12);
   for (const m of thorns) m.rotation.y += dt * (calm.matches ? 0.05 : g.hold ? 0.02 : 0.25 + heat * 2.2);
