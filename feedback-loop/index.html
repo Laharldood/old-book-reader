@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feedback Loop</title>
+<meta name="claude:search" content="A playable first-person 3D arena game against a bot, in a breakcore style: a caged rooftop at night, pixelated and dithered, with glitches and chopped drums. Players look at a homing rocket, blast it back with a loudhailer, then flick the view while it hangs frozen to bend its path. The rocket gets faster with every hit, and the music speeds up with it. Includes sliders for speed, homing, freeze, pixel size, glitch and music. A rocket dodgeball prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Dela+Gothic+One&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#07081f;--blue:#1c2ccf;--red:#ff1a2e;--you:#5ff0ff;--bot:#b18cff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--blue);color:#fff;font:17px/1.5 "DotGothic16",ui-monospace,monospace;overflow-x:clip}
+h1,h2,.num{font-family:"Dela Gothic One",sans-serif;font-weight:400;line-height:1.05;margin:0}
+.stage{position:relative;height:max(440px,min(100vh,75vw));background:#0e1470;overflow:hidden;user-select:none;-webkit-user-select:none}
+.stage:fullscreen{height:100%}
+canvas{outline:none!important;display:block;width:100%;height:100%;touch-action:none;image-rendering:pixelated}
+.hud{position:absolute;pointer-events:none;color:#fff;text-shadow:2px 2px 0 var(--ink),-1px -1px 0 var(--ink),1px -1px 0 var(--ink),-1px 1px 0 var(--ink)}
+.side{top:14px;display:flex;align-items:center;gap:10px;font-weight:400;font-size:18px}
+.pips{display:flex;gap:5px}
+.pips i{width:12px;height:22px;transform:skewX(-14deg);border:2px solid var(--ink);background:#ffffff70}
+#pips0 i.on{background:var(--you)}#pips1 i.on{background:var(--bot)}
+#meter{left:0;right:0;top:8px;text-align:center}
+#speed{font-size:clamp(30px,5vw,54px);display:block}
+#hits{font-weight:400}
+#aim{left:50%;top:50%;width:0;height:0}
+#dot{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--ink)}
+#ring{position:absolute;width:64px;height:64px;margin:-32px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink);opacity:0}
+#ring.in{border-color:var(--red);border-width:9px}
+#warn{position:absolute;width:0;height:0;display:none}
+#warn i{position:absolute;left:-17px;top:-185px;border:17px solid transparent;border-top:0;border-bottom:52px solid var(--red);filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff)}
+#say{left:0;right:0;top:24%;text-align:center;font-size:clamp(28px,6vw,60px);opacity:0}
+#hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 70px 14px var(--red);opacity:0}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;background:#07081fb0;color:#fff;padding:16px}
+#over[hidden]{display:none}
+#over h1{font-size:clamp(34px,7vw,64px)}
+#over p{margin:0;max-width:48ch}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:400 17px "DotGothic16",ui-monospace,monospace;min-height:44px;padding:0 18px;border:2px solid #fff;border-radius:0;background:transparent;color:#fff;cursor:pointer}
+button:hover{background:#ffffff2e}
+button[aria-pressed=true]{background:#fff;color:var(--ink)}
+#play{background:#fff;color:var(--ink);font-family:"Dela Gothic One",sans-serif;font-size:20px;padding:0 32px}#play:hover{background:var(--you)}
+#kana{font-size:clamp(15px,2.4vw,22px);color:var(--you)}
+:focus-visible{outline:3px solid var(--you);outline-offset:3px}
+.touch{display:none}
+@media(pointer:coarse){
+ .touch{display:grid;position:absolute;right:12px;bottom:14px;grid-template-columns:76px 96px;gap:8px;align-items:end}
+ .touch button{min-height:58px;padding:0;touch-action:none;opacity:.88;background:#07081fb0}.touch [data-k=swing]{grid-row:1/3;grid-column:2;height:96px;border-radius:50%;background:#fff;color:var(--ink)}
+ .stage{height:min(100vh,620px)}
+}
+.deck{background:var(--blue);padding:28px max(16px,calc((100vw - 1208px)/2)) 40px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:30px 48px}
+.deck h2{font-size:22px;margin-bottom:12px}
+.deck .row{margin-bottom:16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}dt{font-weight:400}dd{margin:0}
+label.s{display:grid;grid-template-columns:1fr auto;gap:0 12px;margin-bottom:8px;font-weight:400}
+label.s input{grid-column:1/-1;width:100%;height:30px;accent-color:var(--you);margin:0}
+label.c{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400}
+label.c input{width:22px;height:22px;accent-color:var(--you)}
+.note{margin:12px 0 0;max-width:62ch}
+@media(max-width:520px){.side{font-size:14px;gap:6px;top:12px}.pips{gap:3px}.pips i{width:8px;height:15px}#warn i{top:-140px}}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="c" tabindex="0" aria-label="First-person view of a caged rooftop at night, facing the bot"></canvas>
+  <div id="hurt"></div>
+  <div class="hud side" style="left:16px">You <span class="pips" id="pips0" role="img"></span></div>
+  <div class="hud side" style="right:16px"><span class="pips" id="pips1" role="img"></span> Bot</div>
+  <div class="hud" id="meter"><span class="num" id="speed">0</span><span id="hits"></span></div>
+  <div class="hud" id="aim"><div id="ring"></div><div id="dot"></div><div id="warn"><i></i></div></div>
+  <div class="hud num" id="say"></div>
+  <div class="touch"><button data-k="jump">Jump</button><button data-k="swing">Blast</button><button data-k="dash">Dash</button></div>
+  <div id="over">
+    <div id="kana" lang="ja">フィードバック</div>
+    <h1 id="msg">Feedback Loop</h1>
+    <p id="sub">The rocket is the only red thing here, and it wants you. Look at it and click when the ring turns red. The music sticks and the rocket hangs: flick your view to choose where it goes.</p>
+    <div class="row" style="justify-content:center"><button id="play">Play</button><button id="full">Full screen</button></div>
+  </div>
+</div>
+<section class="deck"><div class="cols">
+  <div>
+    <h2>Controls</h2>
+    <dl>
+      <dt>Mouse</dt><dd>Look and aim</dd>
+      <dt>Click or J</dt><dd>Blast the rocket with sound</dd>
+      <dt>W A S D</dt><dd>Move</dd>
+      <dt>Space</dt><dd>Jump, and again in the air</dd>
+      <dt>Shift</dt><dd>Dash</dd>
+      <dt>Arrow keys</dt><dd>Look without a mouse</dd>
+      <dt>Esc</dt><dd>Pause and free the mouse</dd>
+      <dt>Touch</dt><dd>Left side moves, right side looks</dd>
+    </dl>
+    <p class="note">A red arrow around the crosshair shows where the rocket is when you can't see it. Up means ahead, down means behind you. You can also hear which side it is on, and the beeping gets faster as it closes in.</p>
+    <p class="note">Let the rocket get really close before you blast for a perfect hit: 60% more speed gain.</p>
+  </div>
+  <div>
+    <h2>Bot</h2><div class="row" id="levels"></div>
+    <h2>Feel</h2><div class="row" id="presets"></div>
+    <p class="note" id="about" style="margin:0 0 12px"></p>
+    <div id="view"></div>
+    <label class="c"><input type="checkbox" id="preview"> Show where my shot will go</label>
+    <label class="c"><input type="checkbox" id="sound"> All sound</label>
+  </div>
+  <div>
+    <h2>Tuning</h2><div id="sliders"></div>
+    <p class="note">Homing changes apply from the next hit, starting speed from the next round. The music follows the rocket: the faster it flies, the faster and more broken the drums.</p>
+  </div>
+</div></section>
+<script src="three.min.js"></script>
+<script src="sim.js"></script>
+<script src="music.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

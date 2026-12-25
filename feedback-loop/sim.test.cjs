@@ -1,4 +1,4 @@
-// node --test rude-awakening/sim.test.cjs
+// node --test feedback-loop/sim.test.cjs
 const test = require('node:test'), assert = require('node:assert');
 const S = require('./sim.js');
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
