@@ -7,15 +7,16 @@
   const DASH_TIME = 0.15, DASH_COOLDOWN = 0.9, MAX_SPEED = 75, DT = 1 / 120;
 
   const PRESETS = {
-    hybrid: { start: 13, gain: 1.8, turn: 2.2, turnGain: 0.2,  pause: 0.6 },
-    rocket: { start: 15, gain: 2.6, turn: 2.8, turnGain: 0.28, pause: 0.08 },
-    wild:   { start: 13, gain: 1.6, turn: 1.4, turnGain: 0.12, pause: 0.85 },
+    hybrid: { start: 13, gain: 1.8, turn: 2.2, turnGain: 0.2,  pause: 0.6,  again: 1 },
+    rocket: { start: 15, gain: 2.6, turn: 2.8, turnGain: 0.28, pause: 0.08, again: 1 },
+    wild:   { start: 13, gain: 1.6, turn: 1.4, turnGain: 0.12, pause: 0.85, again: 1 },
   };
   // sigma: timing error in seconds. tricks: how often it bends a shot. look: how fast it can turn its head.
+  // again: how often it takes a second hit when its own shot is in reach.
   const LEVELS = {
-    easy:   { sigma: 0.085, tricks: 0.2,  flick: 0,   look: 5 },
-    normal: { sigma: 0.055, tricks: 0.5,  flick: 0.3, look: 8 },
-    hard:   { sigma: 0.032, tricks: 0.75, flick: 0.6, look: 13 },
+    easy:   { sigma: 0.085, tricks: 0.2,  flick: 0,   look: 5,  again: 0 },
+    normal: { sigma: 0.055, tricks: 0.5,  flick: 0.3, look: 8,  again: 0.4 },
+    hard:   { sigma: 0.032, tricks: 0.75, flick: 0.6, look: 13, again: 0.8 },
   };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -46,11 +47,16 @@
     g.p = [player(9, 0), player(-9, Math.PI)];
     g.hits = 0; g.phase = 'serve'; g.t = 0; g.hold = null;
     g.ball = { x: 0, y: 4.5, z: 0, d: { x: 0, y: -1, z: 0 }, speed: g.cfg.start, turn: g.cfg.turn,
-      target: g.serveTo, blind: 0, age: 0, curve: 0 };
+      target: g.serveTo, by: null, blind: 0, age: 0, curve: 0 };
     g.ev.push({ type: 'round' });
   }
   const pauseFor = (cfg, speed) =>
     Math.min(cfg.pause, 0.08) + Math.max(0, cfg.pause - 0.08) * clamp((speed - cfg.start) / 28, 0, 1);
+
+  // You may hit your own shot again after a wait: cfg.again seconds at starting speed, shorter as the rocket gets faster.
+  const wait = g => (g.cfg.again ?? 1) * g.cfg.start / g.ball.speed;
+  // 0 just after your release, 1 when a second hit is allowed. Null when the last hit was not yours.
+  const again = (g, i) => g.phase !== 'live' || g.hold || g.ball.by !== i ? null : Math.min(1, g.ball.age / wait(g));
 
   // Turn unit vector d towards unit vector w by at most `max` radians.
   function steer(d, w, max) {
@@ -131,23 +137,25 @@
       g.hold.t += dt;
       if (g.hold.t >= g.hold.dur) {
         const by = g.hold.by;
-        release(b, dirOf(g.p[by].yaw, g.p[by].pitch), 1 - by);       // view is read at the END of the freeze
+        release(b, dirOf(g.p[by].yaw, g.p[by].pitch), 1 - by); b.by = by;       // view is read at the END of the freeze
         g.hold = null; g.ev.push({ type: 'release', i: by });
       }
       return;
     }
     const wall = moveBall(b, g.p[b.target], dt);
     if (wall) g.ev.push({ type: 'bounce', wall });
-    const i = b.target, p = g.p[i], d = zoneDist(p, b);
-    if (p.sw >= 0 && p.sw <= SWING_ACTIVE && d <= ZONE && facing(p, b)) {
-      const perfect = d <= PERFECT;
+    const i = b.target, p = g.p[i], blasts = k => { const q = g.p[k]; return q.sw >= 0 && q.sw <= SWING_ACTIVE && zoneDist(q, b) <= ZONE && facing(q, b); };
+    // The player it is chasing goes first. The one who sent it may hit it again once the wait is over.
+    const by = blasts(i) ? i : again(g, 1 - i) === 1 && blasts(1 - i) ? 1 - i : null;
+    if (by !== null) {
+      const d = zoneDist(g.p[by], b), perfect = d <= PERFECT;
       g.hits++;
       b.speed = Math.min(MAX_SPEED, b.speed + g.cfg.gain * (perfect ? 1.6 : 1));
       b.turn = g.cfg.turn + g.cfg.turnGain * g.hits;
-      p.sw = -1;
-      g.hold = { by: i, t: 0, dur: pauseFor(g.cfg, b.speed), perfect };
+      g.p[by].sw = -1;
+      g.hold = { by, t: 0, dur: pauseFor(g.cfg, b.speed), perfect };
       g.best.rally = Math.max(g.best.rally, g.hits); g.best.speed = Math.max(g.best.speed, b.speed);
-      g.ev.push({ type: 'hit', i, perfect });
+      g.ev.push({ type: 'hit', i: by, perfect, again: by !== i });
     } else if (bodyDist(p, b) < BODY_R + BALL_R) {
       p.out = true; g.score[1 - i]++; g.serveTo = i; g.phase = 'ko'; g.t = 0;
       g.ev.push({ type: 'ko', i });
@@ -188,6 +196,10 @@
       const lead = 0.04 + mem.z * L.sigma * (1 + 0.35 * Math.min(b.curve, 4));
       if (closing > b.speed * 0.4 && (d - ZONE) / closing < lead) out.swing = true;
     }
+    // Its own shot came back into reach: sometimes hit it again. One decision per shot.
+    const ready = again(g, i);
+    if (ready !== 1) mem.again = null;
+    else if (d < ZONE - 0.4) { mem.again ??= r() < L.again; if (mem.again && facing(me, b)) out.swing = true; }
     // Wander, but keep a useful gap from the rival.
     mem.wait = (mem.wait ?? 0) - dt;
     if (mem.wait <= 0 || !mem.goal) {
@@ -201,7 +213,7 @@
   }
 
   const api = { ROOM, BALL_R, ZONE, PERFECT, EYE, SWING_ACTIVE, SWING_TOTAL, DASH_COOLDOWN, DT, PRESETS, LEVELS,
-    create, step, bot, moveBall, release, pauseFor, chest, eye, zoneDist, facing, dirOf, yawOf, pitchOf, sub, norm, len, dot, wrap };
+    create, step, bot, moveBall, release, pauseFor, again, chest, eye, zoneDist, facing, dirOf, yawOf, pitchOf, sub, norm, len, dot, wrap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);

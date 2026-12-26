@@ -26,6 +26,7 @@ canvas{outline:none!important;display:block;width:100%;height:100%;touch-action:
 #dot{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--ink)}
 #ring{position:absolute;width:64px;height:64px;margin:-32px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px var(--ink),inset 0 0 0 2px var(--ink);opacity:0}
 #ring.in{border-color:var(--red);border-width:9px}
+#ring.own{border-color:var(--you)}#ring.wait{border-style:dashed;box-shadow:none}
 #warn{position:absolute;width:0;height:0;display:none}
 #warn i{position:absolute;left:-17px;top:-185px;border:17px solid transparent;border-top:0;border-bottom:52px solid var(--red);filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff)}
 #say{left:0;right:0;top:24%;text-align:center;font-size:clamp(28px,6vw,60px);opacity:0}
@@ -91,6 +92,7 @@ label.c input{width:22px;height:22px;accent-color:var(--you)}
       <dt>Touch</dt><dd>Left side moves, right side looks</dd>
     </dl>
     <p class="note">A red arrow around the crosshair shows where the rocket is when you can't see it. Up means ahead, down means behind you. You can also hear which side it is on, and the beeping gets faster as it closes in.</p>
+    <p class="note">You can hit your own shot again. The ring is dashed while you wait and solid when you may, and the wait gets shorter as the rocket gets faster. Chase it, curve it or bounce it back to reach it.</p>
     <p class="note">Let the rocket get really close before you blast for a perfect hit: 60% more speed gain.</p>
   </div>
   <div>

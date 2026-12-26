@@ -69,3 +69,27 @@ test('curved shots beat the bot more often than straight ones', () => {
     return won / sent; };
   const a = rate(0), b = rate(1.2); console.log('bot misses: straight', a.toFixed(3), 'curved', b.toFixed(3)); assert.ok(b > a);
 });
+// Sends the rocket towards the rival with player i as the last hitter, then puts it in front of i after `age` seconds.
+const sent = (age, speed = 13) => {
+  const g = live(), i = g.ball.target; until(g, only(i, ace), g => g.hold); until(g, only(i, ace), g => !g.hold);
+  const a = S.chest(g.p[i]), z = Math.sign(g.p[1 - i].z); Object.assign(g.ball, { x: a.x, y: a.y, z: a.z + 2.8 * z, d: { x: 0, y: 0, z }, speed, age, blind: 9 });
+  return { g, i };
+};
+const blast = ({ g, i }) => { const n = g.hits; S.step(g, [0, 1].map(k => k === i ? { ...look(g.p[k], g.ball), swing: true } : {})); return g.hits > n; };
+test('you can hit your own shot again, but only after the wait', () => {
+  assert.equal(blast(sent(0.8)), false);
+  const s = sent(1.01), v = s.g.ball.speed; assert.equal(blast(s), true);
+  assert.equal(s.g.hold.by, s.i); assert.ok(s.g.ball.speed > v);
+  until(s.g, () => ({}), g => !g.hold); assert.equal(s.g.ball.target, 1 - s.i);
+});
+test('the wait gets shorter as the rocket gets faster', () => {
+  assert.equal(blast(sent(0.4, 26)), false); assert.equal(blast(sent(0.6, 26)), true); assert.equal(blast(sent(0.3, 52)), true);
+});
+test('a serve and a rival shot never count as your own', () => {
+  const g = live(), i = g.ball.target; assert.equal(S.again(g, 0), null); assert.equal(S.again(g, 1), null);
+  until(g, only(i, ace), g => g.hold); until(g, only(i, ace), g => !g.hold); assert.equal(S.again(g, 1 - i), null); assert.equal(S.again(g, i), 0);
+});
+test('if both blast together, the player it is chasing gets it', () => {
+  const s = sent(2), { g, i } = s, foe = g.p[1 - i]; Object.assign(foe, { x: g.ball.x + 2, y: 0, z: g.ball.z });
+  S.step(g, [0, 1].map(k => ({ ...look(g.p[k], g.ball), swing: true }))); assert.equal(g.hold.by, 1 - i);
+});

@@ -11,7 +11,8 @@ const ABOUT = {
   wild: 'Loose homing and a long freeze, for huge curves and mind games.',
 };
 const TUNE = [['start', 'Starting speed (m/s)', 6, 30, 0.5], ['gain', 'Speed added per hit', 0, 6, 0.1], ['turn', 'Homing strength', 0.4, 6, 0.1],
-  ['turnGain', 'Homing added per hit', 0, 1, 0.02], ['pause', 'Longest freeze (seconds)', 0, 1.5, 0.02]];
+  ['turnGain', 'Homing added per hit', 0, 1, 0.02], ['pause', 'Longest freeze (seconds)', 0, 1.5, 0.02],
+  ['again', 'Wait before hitting it again (seconds)', 0.2, 3, 0.1]];
 const VIEW = [['sens', 'Look sensitivity', 0.2, 3, 0.05], ['fov', 'Field of view', 55, 105, 1], ['pixel', 'Pixel size', 1, 5, 0.5], ['glitch', 'Glitch', 0, 1, 0.05], ['music', 'Music', 0, 1, 0.05]];
 const num = (v, lo, hi, old) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : old;
 function adopt(o) {
@@ -375,7 +376,7 @@ function react() {
       if (e.i) shout = 0.9;
       glitch = 0.35 + heat * 0.65;
       pop(b, e.i ? BOT : YOU, e.perfect ? 3.4 : 2.6); burst(b, 6 + heat * 6 | 0, e.i ? BOT : YOU, 5 + heat * 6); paintBoard();
-      if (!e.i) { shake = 0.05 + heat * 0.12; if (e.perfect) { say('Perfect'); sayT = 0.6; } }
+      if (!e.i) { shake = 0.05 + heat * 0.12; if (e.perfect || e.again) { say(e.again ? 'Again' : 'Perfect'); sayT = 0.6; } }
       tone(170 + heat * 300, 55, 0.18, 0.28, 'square', b); tone(900 + heat * 900, 300, 0.07, 0.12, 'triangle', b);
     } else if (e.type === 'release') { roll = 1; dazed = 0; pop(b, e.i ? BOT : YOU, 1.8); shoutRings(b, e.i ? BOT : YOU); tone(300, 900 + heat * 900, 0.1, 0.12, 'sawtooth', b); }
     else if (e.type === 'serve') tone(500, 1000, 0.12, 0.14, 'square', b);
@@ -407,7 +408,8 @@ function draw(t, dt) {
   swingT += dt; const kick = mineHold ? 0.55 : Math.max(0, 1 - swingT / 0.35), rat = mineHold && !calm.matches ? 0.006 : 0, bob = me.ground ? Math.sin(me.run * 1.8) * 0.014 : 0;
   hand.position.set(0.4 - kick * 0.03 + rnd(-rat, rat), -0.235 + bob + kick * 0.02 + rnd(-rat, rat), -0.8 + kick * 0.1); hand.rotation.set(0.1 + kick * 0.25, 0.16, 0.05); hand.visible = !me.out;
   const honk = mineHold ? 1.05 + (calm.matches ? 0 : Math.sin(t * 40) * 0.04) : 1 + Math.sin(Math.min(1, swingT / 0.22) * Math.PI) * 0.2; hailer.rig.bell.scale.set(honk, honk, 2 - honk);
-  hailer.pick('screens', him.out ? SCREEN.win : mineHold ? SCREEN.charge + Math.min(2, Math.floor(g.hold.t / g.hold.dur * 3)) : g.phase === 'live' && !g.hold && b.target === 0 ? (calm.matches || Math.floor(t * 8) % 3 ? SCREEN.alert : SCREEN.idle) : SCREEN.idle + Math.floor(t * 6) % 2, 4, 2);
+  const own = S.again(g, 0);   // your own shot: 0 to 1 while you wait, 1 when you may hit it again
+  hailer.pick('screens', him.out ? SCREEN.win : mineHold ? SCREEN.charge + Math.min(2, Math.floor(g.hold.t / g.hold.dur * 3)) : g.phase === 'live' && !g.hold && b.target === 0 ? (calm.matches || Math.floor(t * 8) % 3 ? SCREEN.alert : SCREEN.idle) : own !== null ? SCREEN.charge + Math.floor(own * 2) : SCREEN.idle + Math.floor(t * 6) % 2, 4, 2);
   // the bot
   foe.position.set(him.x, him.y, him.z); foe.rotation.y = him.yaw;
   body.rotation.x = him.out ? Math.min(1.5, g.t * 6) : 0; body.position.y = him.out ? Math.min(0.25, g.t) : Math.abs(Math.sin(him.run * 1.8)) * 0.05;
@@ -454,9 +456,9 @@ function draw(t, dt) {
   const beat = calm.matches || !tunes ? 0 : tunes.pulse(ac.currentTime); for (const c of cones) c.scale.setScalar(1 + beat * 0.12);
   for (const m of thorns) m.rotation.y += dt * (calm.matches ? 0.05 : g.hold ? 0.02 : 0.25 + heat * 2.2);
   glitch *= Math.exp(-dt * 6); froze += ((g.hold ? 1 : 0) - froze) * Math.min(1, dt * 18);
-  // crosshair ring closes in with the rocket and turns red when a blast would connect
-  const mine = playing && b.target === 0 && !g.hold, d = S.zoneDist(me, b), inn = mine && d <= S.ZONE && S.facing(me, b);
-  $('ring').style.opacity = mine ? 1 : 0; $('ring').classList.toggle('in', inn); $('ring').style.transform = `scale(${1 + Math.min(3, Math.max(0, d - S.ZONE) * 0.25)})`;
+  // crosshair ring closes in with the rocket and turns red when a blast would connect. For your own shot it is your colour, and dashed while you wait
+  const mine = playing && b.target === 0 && !g.hold, d = S.zoneDist(me, b), inn = (mine || own === 1) && d <= S.ZONE && S.facing(me, b);
+  $('ring').style.opacity = mine || own === 1 ? 1 : own !== null ? 0.6 : 0; $('ring').classList.toggle('own', own !== null); $('ring').classList.toggle('wait', own !== null && own < 1); $('ring').classList.toggle('in', inn); $('ring').style.transform = `scale(${1 + Math.min(3, Math.max(0, d - S.ZONE) * 0.25)})`;
   v3.set(b.x, b.y, b.z).sub(cam.position); const rel = S.wrap(yaw - Math.atan2(-v3.x, -v3.z)), ang = S.dot(S.norm(v3), S.dirOf(yaw, pitch));
   $('warn').style.display = mine && ang < 0.72 ? 'block' : 'none'; $('warn').style.transform = `rotate(${rel}rad)`;
   $('speed').textContent = kmh(); $('hits').textContent = `km/h, ${g.hits} ${g.hits === 1 ? 'hit' : 'hits'}`;
