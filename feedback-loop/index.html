@@ -63,7 +63,7 @@ label.c input{width:22px;height:22px;accent-color:var(--you)}
 </head>
 <body>
 <div class="stage" id="stage">
-  <canvas id="c" tabindex="0" aria-label="First-person view of a caged rooftop at night, facing the bot"></canvas>
+  <canvas id="c" tabindex="0" aria-label="First-person view of the stage at night, facing the bot"></canvas>
   <div id="hurt"></div>
   <div class="hud side" style="left:16px">You <span class="pips" id="pips0" role="img"></span></div>
   <div class="hud side" style="right:16px"><span class="pips" id="pips1" role="img"></span> Bot</div>
@@ -96,11 +96,14 @@ label.c input{width:22px;height:22px;accent-color:var(--you)}
     <p class="note">Let the rocket get really close before you blast for a perfect hit: 60% more speed gain.</p>
   </div>
   <div>
+    <h2>Stage</h2><div class="row" id="stages"></div>
+    <p class="note" id="where" style="margin:0 0 12px"></p>
     <h2>Bot</h2><div class="row" id="levels"></div>
     <h2>Feel</h2><div class="row" id="presets"></div>
     <p class="note" id="about" style="margin:0 0 12px"></p>
     <div id="view"></div>
     <label class="c"><input type="checkbox" id="preview"> Show where my shot will go</label>
+    <label class="c"><input type="checkbox" id="sky"> Sky changes with speed</label>
     <label class="c"><input type="checkbox" id="repeat"> Repeat a drum during the freeze</label>
     <label class="c"><input type="checkbox" id="sound"> All sound</label>
   </div>

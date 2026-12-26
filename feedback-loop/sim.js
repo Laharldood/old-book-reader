@@ -1,7 +1,11 @@
 // Feedback Loop: game rules only. `ball` is the rocket. No drawing, no input devices, no page.
 // Units are metres and seconds. y is up. Yaw 0 looks towards -z.
 (function (root) {
-  const ROOM = { x: 8, z: 14, h: 8 };            // half width, half length, height
+  // from: start distance to the middle. stall: seconds before a shot nobody hits speeds up. roam: where the bot walks (width, nearest, extra).
+  const STAGES = {
+    roof: { x: 8, z: 14, h: 8, from: 9, stall: 3, roam: [11, 5, 7] },      // half width, half length, height: a cage the rocket bounces off
+    open: { r: 40, from: 13, stall: 5, roam: [30, 8, 13] },                // a circle on open ground: no walls and no ceiling, only the floor
+  };
   const BALL_R = 0.35, BODY_R = 0.4, ZONE = 3.4, PERFECT = 2.4, CONE = Math.cos(1.05);
   const SWING_ACTIVE = 0.13, SWING_TOTAL = 0.45, EYE = 1.6;
   const DASH_TIME = 0.15, DASH_COOLDOWN = 0.9, MAX_SPEED = 75, DT = 1 / 120;
@@ -38,13 +42,13 @@
   const player = (z, yaw) => ({ x: 0, y: 0, z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, ground: true, jumps: 2,
     sw: -1, dash: 0, dashCd: 0, dx: 0, dz: 0, run: 0, out: false });
 
-  function create(cfg, rng = Math.random, toWin = 5) {
-    const g = { cfg, rng, toWin, score: [0, 0], ev: [], best: { rally: 0, speed: 0 }, serveTo: rng() < 0.5 ? 0 : 1 };
+  function create(cfg, rng = Math.random, toWin = 5, stage = 'roof') {
+    const g = { room: STAGES[stage], cfg, rng, toWin, score: [0, 0], ev: [], best: { rally: 0, speed: 0 }, serveTo: rng() < 0.5 ? 0 : 1 };
     startRound(g);
     return g;
   }
   function startRound(g) {
-    g.p = [player(9, 0), player(-9, Math.PI)];
+    g.p = [player(g.room.from, 0), player(-g.room.from, Math.PI)];
     g.hits = 0; g.phase = 'serve'; g.t = 0; g.hold = null;
     g.ball = { x: 0, y: 4.5, z: 0, d: { x: 0, y: -1, z: 0 }, speed: g.cfg.start, turn: g.cfg.turn,
       target: g.serveTo, by: null, blind: 0, age: 0, curve: 0 };
@@ -69,14 +73,14 @@
     return { d: norm({ x: d.x * k + side.x * s, y: d.y * k + side.y * s, z: d.z * k + side.z * s }), by: max };
   }
 
-  function moveBall(b, target, dt) {
+  function moveBall(b, target, dt, room = STAGES.roof) {
     b.age += dt;
-    if (b.age > 3) { b.turn += 2 * dt; b.speed = Math.min(MAX_SPEED, b.speed + 5 * dt); }   // anti-stall
+    if (b.age > room.stall) { b.turn += 2 * dt; b.speed = Math.min(MAX_SPEED, b.speed + 5 * dt); }   // anti-stall
     if (b.blind > 0) b.blind -= dt;
     else { const s = steer(b.d, norm(sub(chest(target), b)), b.turn * dt); b.d = s.d; b.curve += s.by; }
     b.x += b.d.x * b.speed * dt; b.y += b.d.y * b.speed * dt; b.z += b.d.z * b.speed * dt;
     let hit = null;
-    for (const [k, lo, hi] of [['x', -ROOM.x, ROOM.x], ['y', 0, ROOM.h], ['z', -ROOM.z, ROOM.z]]) {
+    for (const [k, lo, hi] of room.r ? [['y', 0, Infinity]] : [['x', -room.x, room.x], ['y', 0, room.h], ['z', -room.z, room.z]]) {
       if ((b[k] < lo + BALL_R && b.d[k] < 0) || (b[k] > hi - BALL_R && b.d[k] > 0)) {
         b.d = { ...b.d, [k]: -b.d[k] }; b[k] = clamp(b[k], lo + BALL_R, hi - BALL_R); hit = k;
       }
@@ -103,8 +107,9 @@
       p.vy -= 21 * dt;
     }
     if (inp.jump && p.jumps > 0) { p.vy = p.jumps === 2 ? 8 : 7; p.jumps--; p.dash = 0; g.ev.push({ type: 'jump', i }); }
-    p.x = clamp(p.x + p.vx * dt, -ROOM.x + BODY_R, ROOM.x - BODY_R);
-    p.z = clamp(p.z + p.vz * dt, -ROOM.z + BODY_R, ROOM.z - BODY_R);
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    if (g.room.r) { const k = Math.min(1, (g.room.r - BODY_R) / (Math.hypot(p.x, p.z) || 1)); p.x *= k; p.z *= k; }   // players stop at the line, the rocket does not
+    else { p.x = clamp(p.x, -g.room.x + BODY_R, g.room.x - BODY_R); p.z = clamp(p.z, -g.room.z + BODY_R, g.room.z - BODY_R); }
     p.y += p.vy * dt;
     if (p.y <= 0) { p.y = 0; p.vy = 0; p.ground = true; p.jumps = 2; } else p.ground = false;
     p.run += Math.hypot(p.vx, p.vz) * dt;
@@ -142,7 +147,7 @@
       }
       return;
     }
-    const wall = moveBall(b, g.p[b.target], dt);
+    const wall = moveBall(b, g.p[b.target], dt, g.room);
     if (wall) g.ev.push({ type: 'bounce', wall });
     const i = b.target, p = g.p[i], blasts = k => { const q = g.p[k]; return q.sw >= 0 && q.sw <= SWING_ACTIVE && zoneDist(q, b) <= ZONE && facing(q, b); };
     // The player it is chasing goes first. The one who sent it may hit it again once the wait is over.
@@ -204,7 +209,8 @@
     mem.wait = (mem.wait ?? 0) - dt;
     if (mem.wait <= 0 || !mem.goal) {
       mem.wait = 0.8 + r() * 1.4;
-      mem.goal = { x: (r() - 0.5) * 11, z: (foe.z > 0 ? -1 : 1) * (5 + r() * 7) };
+      const [wide, near, more] = g.room.roam;
+      mem.goal = { x: (r() - 0.5) * wide, z: (foe.z > 0 ? -1 : 1) * (near + r() * more) };
       if (!mine && me.ground && r() < 0.3) out.jump = true;
     }
     const gx = mem.goal.x - me.x, gz = mem.goal.z - me.z, gl = Math.hypot(gx, gz);
@@ -212,7 +218,7 @@
     return out;
   }
 
-  const api = { ROOM, BALL_R, ZONE, PERFECT, EYE, SWING_ACTIVE, SWING_TOTAL, DASH_COOLDOWN, DT, PRESETS, LEVELS,
+  const api = { STAGES, BALL_R, ZONE, PERFECT, EYE, SWING_ACTIVE, SWING_TOTAL, DASH_COOLDOWN, DT, PRESETS, LEVELS,
     create, step, bot, moveBall, release, pauseFor, again, chest, eye, zoneDist, facing, dirOf, yawOf, pitchOf, sub, norm, len, dot, wrap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Sim = api;

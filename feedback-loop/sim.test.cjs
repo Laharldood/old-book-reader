@@ -93,3 +93,31 @@ test('if both blast together, the player it is chasing gets it', () => {
   const s = sent(2), { g, i } = s, foe = g.p[1 - i]; Object.assign(foe, { x: g.ball.x + 2, y: 0, z: g.ball.z });
   S.step(g, [0, 1].map(k => ({ ...look(g.p[k], g.ball), swing: true }))); assert.equal(g.hold.by, 1 - i);
 });
+test('open stage: the rocket has no walls or ceiling, only the ground, and still comes back', () => {
+  const O = S.STAGES.open;
+  for (const d of [{ x: 1, y: 0.1, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }, { x: 0, y: 0, z: 1 }]) {
+    const g = S.create({ ...S.PRESETS.wild }, rng(1), 5, 'open'), b = g.ball; Object.assign(b, { x: 0, y: 6, z: 30, speed: 40 }); S.release(b, S.norm(d), 1);
+    let near = 99, out = 0, walls = new Set();
+    for (let n = 0; n < 120 * 20 && near > 1; n++) { const w = S.moveBall(b, g.p[1], S.DT, O); if (w) walls.add(w); out = Math.max(out, Math.hypot(b.x, b.z), b.y); near = Math.min(near, S.zoneDist(g.p[1], b)); assert.ok(b.y >= 0.35 - 1e-9); }
+    assert.ok(near <= 1, 'never came back'); assert.ok([...walls].every(w => w === 'y')); if (!(d.y < 0)) assert.ok(out > 15);
+  }
+});
+test('open stage: players stop at the line', () => {
+  const g = S.create({ ...S.PRESETS.hybrid }, rng(2), 5, 'open');
+  for (let n = 0; n < 120 * 8; n++) { g.phase = 'serve'; g.t = 0; S.step(g, [{ mx: 1, mz: 0.3, dash: true }, {}]); }
+  const far = Math.hypot(g.p[0].x, g.p[0].z); assert.ok(far > 39 && far <= 40, String(far));
+});
+for (const preset of Object.keys(S.PRESETS)) for (const level of Object.keys(S.LEVELS))
+  test(`open stage, bot v bot always finishes: ${preset}, ${level}`, () => {
+    let rounds = 0, hits = 0, time = 0;
+    for (let s = 0; s < 12; s++) {
+      const g = S.create({ ...S.PRESETS[preset] }, rng(s), 3, 'open'), m = [{}, {}]; let n = 0;
+      while (g.phase !== 'over') {
+        const was = g.phase; g.ev.length = 0; S.step(g, [S.bot(g, 0, m[0], level), S.bot(g, 1, m[1], level)]);
+        if (g.phase === 'ko' && was !== 'ko') { rounds++; hits += g.hits; }
+        assert.ok(g.p.every(p => Math.hypot(p.x, p.z) <= 40) && g.ball.y >= 0); assert.ok(++n < 120 * 1200, 'match did not end');
+      }
+      time += n / 120;
+    }
+    console.log(`open ${preset}/${level}: ${(hits / rounds).toFixed(1)} hits per round, ${(time / rounds).toFixed(1)} s per round`);
+  });

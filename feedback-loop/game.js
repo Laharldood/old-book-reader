@@ -1,14 +1,18 @@
 {
-const S = self.Sim, T = self.THREE, { ROOM: R, DT } = S, $ = id => document.getElementById(id);
+const S = self.Sim, T = self.THREE, { STAGES: { roof: R, open: O }, DT } = S, $ = id => document.getElementById(id);
 const cv = $('c'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const YOU = 0x5ff0ff, BOT = 0xb18cff;
 
 // ---------- settings ----------
-const set = { cfg: { ...S.PRESETS.hybrid }, preset: 'hybrid', level: 'easy', preview: true, sound: true, repeat: true, sens: 1, fov: 80, glitch: 0.6, pixel: 2.5, music: 0.7 };
+const set = { cfg: { ...S.PRESETS.hybrid }, preset: 'hybrid', level: 'easy', preview: true, sound: true, repeat: true, sky: true, stage: 'roof', sens: 1, fov: 80, glitch: 0.6, pixel: 2.5, music: 0.7 };
 const ABOUT = {
   hybrid: 'Homing rocket, bendable shots, and a freeze that grows with speed.',
   rocket: 'Close to TF2 Dodgeball: faster, sharper homing and almost no freeze.',
   wild: 'Loose homing and a long freeze, for huge curves and mind games.',
+};
+const PLACE = {
+  roof: 'A small cage. The rocket bounces off the walls and the ceiling.',
+  open: 'Huge, with no walls and no ceiling. The rocket only bounces off the ground, and you stop at the white line.',
 };
 const TUNE = [['start', 'Starting speed (m/s)', 6, 30, 0.5], ['gain', 'Speed added per hit', 0, 6, 0.1], ['turn', 'Homing strength', 0.4, 6, 0.1],
   ['turnGain', 'Homing added per hit', 0, 1, 0.02], ['pause', 'Longest freeze (seconds)', 0, 1.5, 0.02],
@@ -21,27 +25,32 @@ function adopt(o) {
   for (const [k, , lo, hi] of VIEW) set[k] = num(o[k], lo, hi, set[k]);
   if (o.preset === '' || Object.hasOwn(S.PRESETS, o.preset)) set.preset = o.preset;
   if (Object.hasOwn(S.LEVELS, o.level)) set.level = o.level;
-  for (const k of ['preview', 'sound', 'repeat']) if (typeof o[k] === 'boolean') set[k] = o[k];
+  if (Object.hasOwn(S.STAGES, o.stage)) set.stage = o.stage;
+  for (const k of ['preview', 'sound', 'repeat', 'sky']) if (typeof o[k] === 'boolean') set[k] = o[k];
 }
 try { adopt(JSON.parse(localStorage.getItem('feedback-loop'))); } catch {}
 const save = () => { try { localStorage.setItem('feedback-loop', JSON.stringify(set)); } catch {} };
 const slider = ([k, n, lo, hi, st]) => `<label class="s" for="t-${k}">${n}<output id="o-${k}"></output><input type="range" id="t-${k}" min="${lo}" max="${hi}" step="${st}"></label>`;
 $('sliders').innerHTML = TUNE.map(slider).join(''); $('view').innerHTML = VIEW.map(slider).join('');
 $('levels').innerHTML = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('');
+$('stages').innerHTML = [['roof', 'Rooftop'], ['open', 'Open plain']].map(([k, n]) => `<button data-g="${k}">${n}</button>`).join('');
 $('presets').innerHTML = [['hybrid', 'Hybrid'], ['rocket', 'Dodgeball'], ['wild', 'Wild curves']].map(([k, n]) => `<button data-p="${k}">${n}</button>`).join('');
 function show() {
   for (const [k] of TUNE) { $('t-' + k).value = set.cfg[k]; $('o-' + k).textContent = +set.cfg[k].toFixed(2); }
   for (const [k] of VIEW) { $('t-' + k).value = set[k]; $('o-' + k).textContent = +set[k].toFixed(2); }
   document.querySelectorAll('[data-l]').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === set.level));
   document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === set.preset));
+  document.querySelectorAll('[data-g]').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === set.stage));
+  $('where').textContent = PLACE[set.stage];
   $('about').textContent = ABOUT[set.preset] || 'Your own mix.';
-  $('preview').checked = set.preview; $('sound').checked = set.sound; $('repeat').checked = set.repeat;
+  $('preview').checked = set.preview; $('sound').checked = set.sound; $('repeat').checked = set.repeat; $('sky').checked = set.sky;
 }
 for (const [k] of TUNE) $('t-' + k).addEventListener('input', e => { set.cfg[k] = +e.target.value; set.preset = ''; show(); save(); });
 for (const [k] of VIEW) $('t-' + k).addEventListener('input', e => { set[k] = +e.target.value; show(); save(); resize(); });
 $('levels').addEventListener('click', e => { const l = e.target.dataset.l; if (l) { set.level = l; show(); save(); } });
+$('stages').addEventListener('click', e => { const k = e.target.dataset.g; if (!k || k === set.stage) return; set.stage = k; show(); save(); mode = 'menu'; g = fresh(); mem = {}; pips(); react(); dress(); menu(e.target.textContent, PLACE[k] + ' Press Play to start a new match.', 'Play'); });
 $('presets').addEventListener('click', e => { const p = e.target.dataset.p; if (p) { Object.assign(set.cfg, S.PRESETS[p]); set.preset = p; show(); save(); } });
-for (const k of ['preview', 'sound', 'repeat']) $(k).addEventListener('change', e => { set[k] = e.target.checked; save(); });
+for (const k of ['preview', 'sound', 'repeat', 'sky']) $(k).addEventListener('change', e => { set[k] = e.target.checked; save(); });
 
 // ---------- sound: everything is placed left or right of where you look ----------
 let ac = null;
@@ -76,7 +85,8 @@ function loops(level, state) {
 }
 
 // ---------- state ----------
-let g = S.create(set.cfg), mem = {}, mode = 'menu', yaw = 0, pitch = 0;   // mode: menu | play | paused
+const fresh = () => S.create(set.cfg, Math.random, 5, set.stage);
+let g = fresh(), mem = {}, mode = 'menu', yaw = 0, pitch = 0;   // mode: menu | play | paused
 let locked = false, everLocked = false, shake = 0, beep = 0, sayT = 0, hurt = 0, swingT = 9;
 const keys = {}, press = { jump: false, swing: false, dash: false };
 
@@ -88,10 +98,12 @@ if ('legacyMode' in T.ColorManagement) T.ColorManagement.legacyMode = false; els
 const RED = 0xff1a2e, FONT = '"Dela Gothic One", sans-serif', KANA = '音速破壊危険無限声逃壊フィードバック0123456789';
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(75, 1, 0.1, 420);
 cam.rotation.order = 'YXZ'; scene.add(cam); scene.fog = new T.Fog(0x2c3fe0, 30, 190);
-scene.add(new T.HemisphereLight(0xb9c6ff, 0x3440a8, 1.0));
+const glow = new T.HemisphereLight(0xb9c6ff, 0x3440a8, 1.0); scene.add(glow);
 const sun = new T.DirectionalLight(0xffffff, 1.5); sun.position.set(-11, 26, -12); sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 60 }); sun.shadow.bias = -0.001;
-scene.add(sun);
+scene.add(sun, sun.target);
+// everything that belongs to one stage only
+const city = new T.Group(), plain = new T.Group(); scene.add(city, plain);
 const mat = (color, o) => new T.MeshLambertMaterial({ color, ...o }), lit = (color, o) => new T.MeshBasicMaterial({ color, ...o });
 const mesh = (geo, m, parent = scene, x = 0, y = 0, z = 0) => { const k = new T.Mesh(geo, m); k.position.set(x, y, z); parent.add(k); return k; };
 const box = (w, h, d, m, p, x, y, z) => { const k = mesh(new T.BoxGeometry(w, h, d), m, p, x, y, z); k.castShadow = true; return k; };
@@ -114,26 +126,67 @@ function drawEye(c, x, y, s, flip, iris = '#2f46ff', open = 1) {
   c.beginPath(); c.moveTo(48, open ? -18 : 4); c.lineTo(68, open ? -34 : -8); c.stroke(); c.lineWidth = 5; c.beginPath(); c.moveTo(-40, -72); c.quadraticCurveTo(4, -92, 48, -68); c.stroke(); c.restore();
 }
 const steel = mat(0xc9d2ff), black = mat(0x0b0c1e), night = mat(0x12142e);
+const eyesPrint = paint(1024, 384, (c, w, h) => { c.fillStyle = '#dfe5ff'; c.fillRect(0, 0, w, h); c.fillStyle = '#5a6cff'; for (let y = 0; y < h; y += 12) for (let x = (y / 12 % 2) * 6; x < w; x += 12) { c.beginPath(); c.arc(x, y, 5 * (y / h), 0, 7); c.fill(); } drawEye(c, 290, 205, 1.9, -1); drawEye(c, 734, 205, 1.9, 1); c.fillStyle = '#0b0d2e'; for (let k = 0; k < 7; k++) c.fillRect(0, rnd(0, h), w, rnd(2, 9)); for (let k = 0; k < 6; k++) { const y = rnd(0, h - 30), s = rnd(5, 14); c.drawImage(c.canvas, 0, y, w, s, rnd(-22, 22), y, w, s); } });
+const wordPrint = (word, inv) => paint(256, 768, (c, w, h) => { c.fillStyle = inv ? '#0a0c2c' : '#eef1ff'; c.fillRect(0, 0, w, h); c.fillStyle = inv ? '#8ff2ff' : '#0a0c2c'; c.font = `190px ${FONT}`; c.textAlign = 'center'; [...word].forEach((q, k) => c.fillText(q, 128, 260 + k * 250)); for (let k = 0; k < 9; k++) { const y = rnd(0, h - 40), s = rnd(6, 34); c.drawImage(c.canvas, 0, y, w, s, rnd(-14, 14), y, w, s); } }, true);
+// ---------- the sky: calm at first, then it wakes up in steps as the rocket passes these speeds (km/h) ----------
+const WAKE = [80, 110, 150];
+const moonMap = paint(256, 256, c => { c.fillStyle = '#f3f5ff'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.globalCompositeOperation = 'source-atop'; for (let k = 0; k < 30; k++) { c.fillStyle = '#93a3ff40'; c.beginPath(); c.arc(rnd(0, 256), rnd(0, 256), rnd(5, 34), 0, 7); c.fill(); } });
+const eyeMap = paint(256, 256, c => { c.fillStyle = '#e9edff'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); drawEye(c, 122, 140, 1.7, 1); });
+const skyM = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { e: { value: 0 }, ph: { value: 0 }, s: { value: 0 }, wave: { value: 9 }, moon: { value: moonMap }, eye: { value: eyeMap } },
+  vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  // e: how awake, 0 to 3. ph: a clock that runs faster when awake. s: glitch step. wave: a ring that crosses the sky at each step.
+  fragmentShader: `uniform float e, ph, s, wave; uniform sampler2D moon, eye; varying vec3 v;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 o = vec2(0., 1.);
+    return mix(mix(mix(h3(i), h3(i + o.yxx), f.x), mix(h3(i + o.xyx), h3(i + o.yyx), f.x), f.y), mix(mix(h3(i + o.xxy), h3(i + o.yxy), f.x), mix(h3(i + o.xyy), h3(i + o.yyy), f.x), f.y), f.z); }
+  vec3 ramp(float q, vec3 a, vec3 b, vec3 c, vec3 d){ return q < .22 ? mix(a, b, q / .22) : q < .55 ? mix(b, c, (q - .22) / .33) : mix(c, d, min(1., (q - .55) / .45)); }
+  void main(){ vec3 d = normalize(v); d.y = abs(d.y);            // below the horizon is a mirror, seen through the open plain
+    float w1 = clamp(e, 0., 1.), w2 = clamp(e - 1., 0., 1.), w3 = clamp(e - 2., 0., 1.);
+    float q = asin(clamp(d.y, 0., 1.)) / 1.5708, a = atan(d.x, -d.z), row = floor(q * 30.);
+    a += (h(vec2(row, s)) - .5) * .7 * w3 * step(.6, h(vec2(row, s + 5.)));
+    vec3 c = ramp(q, vec3(.57, .66, 1.), vec3(.1, .16, .85), vec3(.02, .035, .3), vec3(.004, .004, .03));
+    c = mix(c, ramp(q, vec3(.3, .85, 1.), vec3(.06, .22, 1.), vec3(.03, .03, .5), vec3(.006, .004, .06)), w1);
+    c = mix(c, ramp(q, vec3(.72, .6, 1.), vec3(.3, .1, 1.), vec3(.09, .015, .42), vec3(.012, .002, .07)), w2);
+    c = mix(c, ramp(q, vec3(.004, .006, .05), vec3(.02, .05, .6), vec3(.08, .3, 1.), vec3(.5, .75, 1.)), w3);
+    float turn = a + ph * .12; vec3 dome = vec3(cos(turn), sin(turn), 0.);
+    float cl = n3(dome * mix(3., 2., w1) + vec3(0., 0., q * mix(26., 40., w1) + ph * .1));
+    c = mix(c, vec3(.6, .7, 1.), smoothstep(.62, .85, cl) * (1. - smoothstep(.3, .75, q)) * mix(.22, .5, w1) * (1. - .5 * w3));
+    vec2 g = vec2((a / 6.28318 + .5) * 260., q * mix(130., 9., w1) + ph * mix(0., .9, w1) * (.5 + h(vec2(floor((a / 6.28318 + .5) * 260.), 3.)))), st = floor(g);   // stars, which stretch and fall like rain
+    c += vec3(.8, .9, 1.) * step(mix(.988, .955, w1), h(st)) * step(abs(fract(g.x) - .5), mix(.3, .14, w1)) * smoothstep(.14, .3, q) * (1. - fract(g.y) * w1) * .8;
+    float ray = sin(a * 12. + q * 7. * w2 + ph * .5), ring = sin(q * 24. - ph * 1.1);
+    c = mix(c, c * 2.1 + vec3(.05, .03, .16), smoothstep(-.1, .1, ray) * w2 * .55 * smoothstep(.03, .3, q));      // a slow fan of light
+    c = mix(c, vec3(.01, .015, .12), step(0., ray * ring) * w3 * .72 * smoothstep(.02, .16, q));                    // then a falling checkerboard
+    c = pow(max(c, 0.), vec3(1.75));
+    vec3 m = normalize(vec3(-70., 88., -200.)), r = normalize(cross(vec3(0., 1., 0.), -m)), up = cross(-m, r); float z = dot(d, m);
+    vec2 k = vec2(dot(d, r), dot(d, up)) / z / (.19 + .05 * w2 + .05 * w3); k.x += (h(vec2(floor(k.y * 9.), s)) - .5) * .5 * w3;
+    if (z > 0. && dot(k, k) < 1.) { vec2 uv = k * .5 + .5; c = h(vec2(floor(uv.y * 14.), 7.)) < w2 * 1.01 ? texture2D(eye, uv).rgb : texture2D(moon, uv).rgb; }   // the moon opens into an eye
+    c += vec3(.55, .75, 1.) * smoothstep(.16, 0., abs(acos(clamp(z, -1., 1.)) - wave * 3.)) * max(0., 1. - wave);
+    gl_FragColor = vec4(c, 1.); }` });
+const dome = mesh(new T.SphereGeometry(300, 32, 20), skyM); dome.frustumCulled = false; dome.renderOrder = -1;
+const FOG = [0x2c3fe0, 0x2f74ff, 0x6a35e0, 0x101a70].map(c => new T.Color(c)), AIR = [0xb9c6ff, 0xb0e2ff, 0xd6bcff, 0xc4e4ff].map(c => new T.Color(c));
+const blend = (out, list, x) => { const k = Math.min(list.length - 2, Math.floor(x)); return out.lerpColors(list[k], list[k + 1], x - k); };
+let awake = 0, wakeN = 0;
+function skyline(t, dt, at) {
+  const v = g.ball.speed * 3.6, n = set.sky && mode !== 'menu' && g.phase !== 'serve' ? WAKE.filter(w => v >= w).length : 0, u = skyM.uniforms;
+  if (n > wakeN) u.wave.value = 0; wakeN = n; u.wave.value = Math.min(9, calm.matches ? 9 : u.wave.value + dt * 1.1);
+  awake += Math.max(-dt * 2.2, Math.min(dt * 1.1, n - awake)); u.e.value = awake;
+  if (!calm.matches) { u.ph.value += dt * (0.25 + awake * 1.1); u.s.value = Math.floor(t * 2) % 89;   // slow steps: nothing up there may flash quickly
+   }
+  blend(scene.fog.color, FOG, awake); blend(glow.color, AIR, awake); dome.position.set(at.x, 0, at.z);
+}
 {
-  const sky = paint(1024, 512, (c, w, h) => {
-    const q = c.createLinearGradient(0, 0, 0, h * 0.56); q.addColorStop(0, '#05051a'); q.addColorStop(0.4, '#0e1470'); q.addColorStop(0.75, '#2d41ea'); q.addColorStop(1, '#a8b8ff'); c.fillStyle = q; c.fillRect(0, 0, w, h);
-    for (let k = 0; k < 200; k++) { c.fillStyle = '#ffffffc0'; c.fillRect(rnd(0, w), rnd(0, h * 0.34), 1, 1); }
-    for (let k = 0; k < 46; k++) { c.fillStyle = k % 2 ? '#dfe5ff30' : '#0a0c4040'; const y = h * rnd(0.2, 0.5), l = rnd(40, 260); c.beginPath(); c.ellipse(rnd(0, w), y, l, rnd(1, 7), 0, 0, 7); c.fill(); }
-  });
-  mesh(new T.SphereGeometry(300, 32, 20), new T.MeshBasicMaterial({ map: sky, side: T.BackSide, fog: false }));
-  // a moon that is far too close
-  const moon = mesh(new T.CircleGeometry(44, 48), new T.MeshBasicMaterial({ transparent: true, fog: false, map: paint(256, 256, c => { c.fillStyle = '#f3f5ff'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.globalCompositeOperation = 'source-atop'; for (let k = 0; k < 30; k++) { c.fillStyle = '#93a3ff40'; c.beginPath(); c.arc(rnd(0, 256), rnd(0, 256), rnd(5, 34), 0, 7); c.fill(); } }) }), scene, -70, 88, -200); moon.lookAt(0, 0, 0);
   // the city below and around
   const win = (n, on) => paint(128, 256, (c, w, h) => { c.fillStyle = '#080920'; c.fillRect(0, 0, w, h); for (let y = 4; y < h; y += 16) for (let x = 4; x < w; x += 16) { c.fillStyle = Math.random() < on ? ['#8fa0ff', '#5a6cf0', '#4fc4e0'][Math.floor(rnd(0, 3)) % n] : '#0e1140'; c.fillRect(x, y, 9, 8); } });
   const towers = [win(2, 0.16), win(3, 0.1), win(1, 0.06)];
   for (let k = 0; k < 74; k++) {
     const a = k * 2.39996, r = 38 + (k % 5) * 24 + rnd(0, 14), w = rnd(9, 20), h = rnd(4, 20) + r * 0.17, t = towers[k % 3].clone(); t.needsUpdate = true; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.round(w / 8), Math.round((h + 60) / 16));
-    const b = mesh(new T.BoxGeometry(w, h + 60, w), new T.MeshBasicMaterial({ map: t }), scene, Math.cos(a) * r, h / 2 - 30, Math.sin(a) * r * 1.15); b.rotation.y = (k % 4) * 0.12;
-    if (k % 4 === 0) box(0.3, 9, 0.3, black, scene, b.position.x, h + 4, b.position.z);
+    const b = mesh(new T.BoxGeometry(w, h + 60, w), new T.MeshBasicMaterial({ map: t }), city, Math.cos(a) * r, h / 2 - 30, Math.sin(a) * r * 1.15); b.rotation.y = (k % 4) * 0.12;
+    if (k % 4 === 0) box(0.3, 9, 0.3, black, city, b.position.x, h + 4, b.position.z);
   }
-  mesh(new T.PlaneGeometry(700, 700), lit(0x2436c8), scene, 0, -34, 0).rotation.x = -Math.PI / 2;
+  mesh(new T.PlaneGeometry(700, 700), lit(0x2436c8), city, 0, -34, 0).rotation.x = -Math.PI / 2;
   // roof
-  const slab = box(24, 4, 38, night, scene, 0, -2.06, 0); slab.castShadow = false; slab.receiveShadow = true;
+  const slab = box(24, 4, 38, night, city, 0, -2.06, 0); slab.castShadow = false; slab.receiveShadow = true;
   const floor = mesh(new T.PlaneGeometry(16, 28), new T.MeshLambertMaterial({ map: paint(1024, 1792, (c, w, h) => {
     c.fillStyle = '#b4bfee'; c.fillRect(0, 0, w, h);
     for (let y = 0; y < 14; y++) for (let x = 0; x < 8; x++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '40,56,190'},${rnd(0.02, 0.16)})`; c.fillRect(x * 128 + 3, y * 128 + 3, 122, 122); }
@@ -141,33 +194,59 @@ const steel = mat(0xc9d2ff), black = mat(0x0b0c1e), night = mat(0x12142e);
     c.fillStyle = '#0b0d2e'; thorn(c, w / 2, h / 2, 470, 4, 0, 0.1); thorn(c, w / 2, h / 2, 250, 4, Math.PI / 4, 0.12); c.fillRect(0, h / 2 - 7, w, 14); c.fillStyle = '#b4bfee'; thorn(c, w / 2, h / 2, 120, 4, 0, 0.16);
     c.fillStyle = '#0b0d2e'; c.font = `150px ${FONT}`; c.textAlign = 'center'; for (const s of [0, 1]) { c.save(); c.translate(w / 2, h / 2); c.rotate(s * Math.PI); c.fillText('音速', 0, 640); c.restore(); }
     for (const y of [0, h - 40]) for (let x = -40; x < w; x += 80) { c.beginPath(); c.moveTo(x, y + 40); c.lineTo(x + 40, y); c.lineTo(x + 80, y); c.lineTo(x + 40, y + 40); c.fill(); }
-  }, true) })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  }, true) }), city); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   // cage: kerb, posts, wire
   const link = paint(64, 64, c => { c.strokeStyle = '#dfe5ff'; c.lineWidth = 3; for (const s of [-64, 0, 64]) { c.beginPath(); c.moveTo(s, 0); c.lineTo(s + 64, 64); c.moveTo(s + 64, 0); c.lineTo(s, 64); c.stroke(); } });
   for (const s of [-1, 1]) for (const [len, side] of [[28.4, 1], [16.4, 0]]) {
-    const f = new T.Group(); f.position.set(side ? s * (R.x + 0.12) : 0, 0, side ? 0 : s * (R.z + 0.12)); if (side) f.rotation.y = Math.PI / 2; scene.add(f);
+    const f = new T.Group(); f.position.set(side ? s * (R.x + 0.12) : 0, 0, side ? 0 : s * (R.z + 0.12)); if (side) f.rotation.y = Math.PI / 2; city.add(f);
     const t = link.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(len / 0.8, R.h / 0.8);
     mesh(new T.PlaneGeometry(len, R.h), new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.3, side: T.DoubleSide, depthWrite: false }), f, 0, R.h / 2, 0);
     box(len, 0.35, 0.24, black, f, 0, 0.17, 0); box(len, 0.12, 0.12, steel, f, 0, R.h, 0); box(len, 0.07, 0.07, steel, f, 0, R.h / 2, 0);
     for (let x = -len / 2; x <= len / 2 + 0.1; x += len / 4) box(0.12, R.h, 0.12, steel, f, x, R.h / 2, 0);
   }
   // power poles and too many wires
-  const poles = [[-11, -17], [-11.5, 2], [-11, 18], [11.5, -18], [11, 0], [11.5, 17]], tops = poles.map(([x, z]) => { box(0.34, 15, 0.34, black, scene, x, 7.4, z); for (const y of [13.4, 12.2]) box(3.4, 0.2, 0.2, black, scene, x, y, z); mesh(new T.CylinderGeometry(0.45, 0.45, 1.3, 10), night, scene, x + 0.6, 10.8, z); return [x, z]; });
+  const poles = [[-11, -17], [-11.5, 2], [-11, 18], [11.5, -18], [11, 0], [11.5, 17]], tops = poles.map(([x, z]) => { box(0.34, 15, 0.34, black, city, x, 7.4, z); for (const y of [13.4, 12.2]) box(3.4, 0.2, 0.2, black, city, x, y, z); mesh(new T.CylinderGeometry(0.45, 0.45, 1.3, 10), night, city, x + 0.6, 10.8, z); return [x, z]; });
   const line = new T.LineBasicMaterial({ color: 0x05061a });
-  const wire = (a, b, sag) => scene.add(new T.Line(new T.BufferGeometry().setFromPoints(Array.from({ length: 17 }, (_, k) => new T.Vector3().lerpVectors(a, b, k / 16).add(new T.Vector3(0, -sag * Math.sin(Math.PI * k / 16), 0)))), line));
+  const wire = (a, b, sag) => city.add(new T.Line(new T.BufferGeometry().setFromPoints(Array.from({ length: 17 }, (_, k) => new T.Vector3().lerpVectors(a, b, k / 16).add(new T.Vector3(0, -sag * Math.sin(Math.PI * k / 16), 0)))), line));
   const V = (x, y, z) => new T.Vector3(x, y, z);
   for (const [i, j] of [[0, 1], [1, 2], [3, 4], [4, 5], [0, 3], [2, 5], [1, 4]]) for (const [y, o] of [[13.5, -1.5], [13.5, 0], [13.5, 1.5], [12.3, -1], [12.3, 1]]) wire(V(tops[i][0] + o, y, tops[i][1]), V(tops[j][0] + o, y, tops[j][1]), rnd(0.6, 2.2));
   for (const [x, z] of tops) for (const o of [-1.5, 0, 1.5]) wire(V(x + o, 13.5, z), V(x * 6 + o * 4, rnd(16, 26), z * 4), 5);
   // billboards: eyes on both long sides
-  const eyesPrint = paint(1024, 384, (c, w, h) => { c.fillStyle = '#dfe5ff'; c.fillRect(0, 0, w, h); c.fillStyle = '#5a6cff'; for (let y = 0; y < h; y += 12) for (let x = (y / 12 % 2) * 6; x < w; x += 12) { c.beginPath(); c.arc(x, y, 5 * (y / h), 0, 7); c.fill(); } drawEye(c, 290, 205, 1.9, -1); drawEye(c, 734, 205, 1.9, 1); c.fillStyle = '#0b0d2e'; for (let k = 0; k < 7; k++) c.fillRect(0, rnd(0, h), w, rnd(2, 9)); for (let k = 0; k < 6; k++) { const y = rnd(0, h - 30), s = rnd(5, 14); c.drawImage(c.canvas, 0, y, w, s, rnd(-22, 22), y, w, s); } });
-  const wordPrint = (word, inv) => paint(256, 768, (c, w, h) => { c.fillStyle = inv ? '#0a0c2c' : '#eef1ff'; c.fillRect(0, 0, w, h); c.fillStyle = inv ? '#8ff2ff' : '#0a0c2c'; c.font = `190px ${FONT}`; c.textAlign = 'center'; [...word].forEach((q, k) => c.fillText(q, 128, 260 + k * 250)); for (let k = 0; k < 9; k++) { const y = rnd(0, h - 40), s = rnd(6, 34); c.drawImage(c.canvas, 0, y, w, s, rnd(-14, 14), y, w, s); } }, true);
-  for (const s of [-1, 1]) { const b = new T.Group(); b.position.set(s * 27, 13, s * -4); b.rotation.y = -s * Math.PI / 2; scene.add(b); mesh(new T.PlaneGeometry(26, 9.75), new T.MeshBasicMaterial({ map: eyesPrint, fog: false }), b); box(27, 10.6, 0.6, black, b, 0, 0, -0.4); for (const x of [-10, 0, 10]) box(0.7, 44, 0.7, black, b, x, -25, -0.6); }
-  [[-19, -22, 0.7, '破壊', 1], [20, -25, -0.6, '無限', 0], [19, 23, -2.4, '危険', 1], [-18, 25, 2.5, '音速', 0]].forEach(([x, z, r, word, inv]) => { const b = new T.Group(); b.position.set(x, 9, z); b.rotation.y = r; scene.add(b); mesh(new T.PlaneGeometry(5, 15), new T.MeshBasicMaterial({ map: wordPrint(word, inv), fog: false }), b, 0, 0, 0.3); box(5.4, 15.4, 0.5, black, b, 0, 0, 0); box(0.6, 40, 0.6, black, b, 0, -26, 0); });
+  for (const s of [-1, 1]) { const b = new T.Group(); b.position.set(s * 27, 13, s * -4); b.rotation.y = -s * Math.PI / 2; city.add(b); mesh(new T.PlaneGeometry(26, 9.75), new T.MeshBasicMaterial({ map: eyesPrint, fog: false }), b); box(27, 10.6, 0.6, black, b, 0, 0, -0.4); for (const x of [-10, 0, 10]) box(0.7, 44, 0.7, black, b, x, -25, -0.6); }
+  [[-19, -22, 0.7, '破壊', 1], [20, -25, -0.6, '無限', 0], [19, 23, -2.4, '危険', 1], [-18, 25, 2.5, '音速', 0]].forEach(([x, z, r, word, inv]) => { const b = new T.Group(); b.position.set(x, 9, z); b.rotation.y = r; city.add(b); mesh(new T.PlaneGeometry(5, 15), new T.MeshBasicMaterial({ map: wordPrint(word, inv), fog: false }), b, 0, 0, 0.3); box(5.4, 15.4, 0.5, black, b, 0, 0, 0); box(0.6, 40, 0.6, black, b, 0, -26, 0); });
 }
 // chrome thorns, turning faster as the rocket speeds up
 const chrome = new T.MeshMatcapMaterial({ fog: false, matcap: paint(128, 128, c => { const q = c.createLinearGradient(0, 0, 0, 128); [[0, '#ffffff'], [0.3, '#aebcff'], [0.47, '#3446d8'], [0.5, '#04041a'], [0.56, '#4c60ff'], [0.75, '#e9edff'], [1, '#7f92ff']].forEach(p => q.addColorStop(...p)); c.fillStyle = q; c.fillRect(0, 0, 128, 128); }) });
 const thornGeo = (() => { const f = new T.Shape(), n = 4; for (let k = 0; k <= n * 2; k++) { const a = k * Math.PI / n, long = k % 4 === 0 ? 1 : 0.62, p = [Math.cos(a) * long, Math.sin(a) * long]; if (k % 2 === 0) { if (!k) f.moveTo(...p); else f.quadraticCurveTo(Math.cos(a - Math.PI / n) * 0.1, Math.sin(a - Math.PI / n) * 0.1, ...p); } } const g3 = new T.ExtrudeGeometry(f, { depth: 0.04, bevelSize: 0.05, bevelThickness: 0.09, bevelSegments: 2, curveSegments: 8 }); g3.center(); return g3; })();
-const thorns = [[-15, 20, -34, 7], [17, 24, -46, 9], [24, 17, 22, 5], [-26, 25, 24, 8], [2, 28, 44, 9], [-20, 15, -8, 3], [16, 12, 7, 2.2]].map(([x, y, z, s]) => { const m = mesh(thornGeo, chrome, scene, x, y, z); m.scale.setScalar(s); m.rotation.set(0, rnd(0, 6), Math.PI / 2); return m; });
+const floats = new T.Group(); scene.add(floats);
+const thorns = [[-15, 20, -34, 7], [17, 24, -46, 9], [24, 17, 22, 5], [-26, 25, 24, 8], [2, 28, 44, 9], [-20, 15, -8, 3], [16, 12, 7, 2.2]].map(([x, y, z, s]) => { const m = mesh(thornGeo, chrome, floats, x, y, z); m.scale.setScalar(s); m.rotation.set(0, rnd(0, 6), Math.PI / 2); return m; });
+// The open plain: still water to the horizon that mirrors the sky, a white line where players stop, and wreckage far outside it.
+{
+  const water = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { fog: { value: scene.fog.color } },
+    vertexShader: 'varying vec3 w; varying float far; void main(){ vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; q = viewMatrix * q; far = length(q.xyz); gl_Position = projectionMatrix * q; }',
+    fragmentShader: `uniform vec3 fog; varying vec3 w; varying float far;
+    float line(vec2 p, float n, float width){ vec2 q = abs(fract(p / n + .5) - .5) * n; return step(min(q.x, q.y), width); }
+    void main(){ float r = length(w.xz), near = exp(-far * .03), a = mix(.08, .34, near); vec3 c = mix(fog * .6, vec3(.1, .16, .62), near);
+      if (r < 40.) { c = mix(c, vec3(.2, .3, .85), .5); a = max(a, .3); }
+      float l = max(line(w.xz, 2., .03 + far * .0012) * exp(-far * .035) * .6, line(w.xz, 10., .06 + far * .003) * exp(-far * .012)); c = mix(c, vec3(.75, .85, 1.), l); a = max(a, l);
+      if (abs(r - 40.) < .3 + far * .006) { c = vec3(1.); a = 1.; }
+      gl_FragColor = vec4(c, a); }` });
+  const flat = (geo, m, y) => { const k = mesh(geo, m, plain, 0, y, 0); k.rotation.x = -Math.PI / 2; k.renderOrder = y * 100 - 9; return k; };   // from the bottom up
+  flat(new T.PlaneGeometry(900, 900, 24, 24), water, 0);
+  flat(new T.PlaneGeometry(120, 120), new T.ShadowMaterial({ opacity: 0.45, color: 0x05061a, depthWrite: false }), 0.01).receiveShadow = true;
+  flat(new T.PlaneGeometry(26, 26), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: paint(1024, 1024, c => { c.fillStyle = '#0b0d2e'; thorn(c, 512, 512, 505, 4, 0, 0.1); thorn(c, 512, 512, 270, 4, Math.PI / 4, 0.12); c.fillStyle = '#c4ceff'; thorn(c, 512, 512, 130, 4, 0, 0.16); }) }), 0.015);
+  const posts = new T.InstancedMesh(new T.BoxGeometry(0.35, 1.3, 0.35), lit(0xffffff), 48), at = new T.Matrix4(); for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24; posts.setMatrixAt(k, at.makeTranslation(Math.cos(a) * O.r, 0.65, Math.sin(a) * O.r)); } plain.add(posts);
+  const sign = (x, z, y, tilt, w, h, map) => { const b = new T.Group(); b.position.set(x, y, z); b.rotation.y = Math.atan2(-x, -z); plain.add(b); const k = new T.Group(); k.rotation.z = tilt; b.add(k); mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, fog: false }), k, 0, 0, 0.6); box(w * 1.04, h * 1.05, 1, black, k, 0, 0, 0).castShadow = false; };
+  sign(-74, -26, 14, 0.12, 64, 24, eyesPrint); sign(78, 22, 12, -0.16, 64, 24, eyesPrint);
+  [[58, -62, 0.2, '破壊', 1], [-60, 56, -0.14, '無限', 0], [34, 78, 0.1, '危険', 1], [-36, -84, -0.24, '音速', 0]].forEach(([x, z, r, word, inv]) => sign(x, z, 17, r, 15, 45, wordPrint(word, inv)));
+  // power poles wading out to the horizon
+  const line = new T.LineBasicMaterial({ color: 0x05061a });
+  for (const [ax, az, dx, dz] of [[-52, -120, 3, 30], [54, -120, -2, 30]]) { let last = null;
+    for (let k = 0; k < 9; k++) { const x = ax + dx * k, z = az + dz * k, y = 22 + (k * 7 % 3), tops = [-4, 0, 4].map(o => new T.Vector3(x + o, y - 1.5, z)); const p = box(0.9, y + 4, 0.9, black, plain, x, y / 2 - 2, z); p.rotation.z = (k * 5 % 4 - 1.5) * 0.04; box(10, 0.5, 0.5, black, plain, x, y - 1.5, z);
+      if (last) tops.forEach((q, i) => plain.add(new T.Line(new T.BufferGeometry().setFromPoints(Array.from({ length: 13 }, (_, n) => new T.Vector3().lerpVectors(last[i], q, n / 12).add(new T.Vector3(0, -3 * Math.sin(Math.PI * n / 12), 0)))), line))); last = tops; } }
+}
+function dress() { const wide = set.stage === 'open'; plain.visible = wide; city.visible = !wide; floats.scale.setScalar(wide ? 2.4 : 1); const c = sun.shadow.camera, n = wide ? 30 : 18; Object.assign(c, { left: -n, right: n, top: n, bottom: -n }); c.updateProjectionMatrix(); }
+dress();
 // A wall of old screens and speakers at each end.
 const board = document.createElement('canvas'); board.width = 256; board.height = 192;
 const boardTex = new T.CanvasTexture(board); boardTex.encoding = T.sRGBEncoding;
@@ -175,8 +254,8 @@ const cones = [];
 {
   const kanji = ch => new T.MeshBasicMaterial({ map: paint(96, 72, (c, w, h) => { c.fillStyle = '#1626c8'; c.fillRect(0, 0, w, h); c.fillStyle = '#eef1ff'; if (ch) { c.font = `58px ${FONT}`; c.textAlign = 'center'; c.fillText(ch, 48, 57); } else for (let k = 0; k < 700; k++) { c.fillStyle = k % 2 ? '#eef1ff' : '#080a2a'; c.fillRect(rnd(0, w), rnd(0, h), 4, 2); } }, true) });
   const screens = ['音', '', '速', '破', '', '壊'].map(kanji), rim = mat(0x6f7ee0, { emissive: 0x1a2270 });
-  for (const s of [-1, 1]) {
-    const w = new T.Group(); w.position.set(0, 0, s * (R.z + 1.5)); if (s > 0) w.rotation.y = Math.PI; scene.add(w);
+  for (const [home, s, far, big] of [[city, -1, R.z + 1.5, 1], [city, 1, R.z + 1.5, 1], [plain, -1, O.r + 12, 3], [plain, 1, O.r + 12, 3]]) {
+    const w = new T.Group(); w.position.set(0, 0, s * far); w.scale.setScalar(big); if (s > 0) w.rotation.y = Math.PI; home.add(w);
     box(5.2, 4.1, 1.4, black, w, 0, 4.6, -0.2); mesh(new T.PlaneGeometry(4.8, 3.6), new T.MeshBasicMaterial({ map: boardTex }), w, 0, 4.6, 0.52);
     for (let k = 0; k < 6; k++) { const x = (k % 3 - 1) * 1.76, y = k < 3 ? 1.75 : 7.4; box(1.7, 1.4, 1.3, rim, w, x, y, -0.2); mesh(new T.PlaneGeometry(1.45, 1.1), screens[k], w, x, y, 0.47); }
     box(5.3, 1, 1.4, black, w, 0, 0.5, -0.2);
@@ -312,7 +391,7 @@ function menu(a, b, c) { $('msg').textContent = a; $('sub').textContent = b; $('
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 function pause(why = 'Change the bot or the feel below, then carry on.') { if (mode !== 'play') return; mode = 'paused'; for (const k in keys) keys[k] = false; move = look = null; unlock(); menu('Paused', why, 'Resume'); }
 function begin() {
-  if (mode === 'menu') { g = S.create(set.cfg); mem = {}; pips(); react(); }
+  if (mode === 'menu') { g = fresh(); mem = {}; pips(); react(); }
   mode = 'play'; press.jump = press.swing = press.dash = false; acc = 0; $('over').hidden = true; cv.focus({ preventScroll: true });
 }
 async function go(e) {
@@ -403,6 +482,8 @@ function draw(t, dt) {
   const down = me.out ? Math.min(1, g.t * 3) : 0, k = calm.matches ? 0 : shake;
   cam.position.set(me.x, me.y + S.EYE - down * 1.2, me.z);
   cam.rotation.set(pitch + (Math.random() - 0.5) * k, yaw + (Math.random() - 0.5) * k, calm.matches ? 0 : down * 1.1);
+  skyline(t, dt, cam.position);
+  { const wide = !!g.room.r, x = wide ? Math.round(me.x / 2) * 2 : 0, z = wide ? Math.round(me.z / 2) * 2 : 0; sun.target.position.set(x, 0, z); sun.position.set(x - 11, 26, z - 12); }   // on the plain the shadows follow you
   const mineHold = g.hold?.by === 0, heat = Math.min(1, Math.max(0, (b.speed - 13) / 35));
   // your loudhailer kicks back when it fires and rattles while it holds the rocket
   swingT += dt; const kick = mineHold ? 0.55 : Math.max(0, 1 - swingT / 0.35), rat = mineHold && !calm.matches ? 0.006 : 0, bob = me.ground ? Math.sin(me.run * 1.8) * 0.014 : 0;
@@ -423,7 +504,7 @@ function draw(t, dt) {
   const near = g.phase === 'live' && b.target === 1 && !g.hold;
   const [eyes, lips] = him.out ? ['dizzy', 'wavy'] : g.p[0].out ? ['happy', 'laugh'] : shout > 0 ? ['angry', 'shout'] : g.hold && g.hold.by === 0 ? ['wide', 'smallO'] : near ? ['angry', b.speed > 30 ? 'grit' : 'smirk'] : ['open', 'smile'];
   look2(EYES[blink < 0 && eyes !== 'dizzy' && eyes !== 'happy' ? 'shut' : eyes], MOUTH[lips]);
-  const chased = g.hold ? 1 - g.hold.by : b.target; mark.visible = playing && chased === 1; mark.position.y = 2.75 + Math.sin(t * 9) * 0.07; mark.rotation.y = t * 3;
+  const chased = g.hold ? 1 - g.hold.by : b.target; mark.visible = playing && chased === 1; mark.position.y = 2.75 + Math.sin(t * 9) * 0.07; mark.rotation.y = t * 3; mark.scale.setScalar(Math.max(1, Math.hypot(me.x - him.x, me.z - him.z) / 22));
   // rocket: while it is held it turns to face where it will be sent
   rocket.visible = under.visible = aura.visible = playing;
   if (g.hold) { const p = g.p[g.hold.by], d = S.dirOf(p.yaw, p.pitch); aimV.lerp(v3.set(d.x, d.y, d.z), Math.min(1, dt * 22)); if (aimV.lengthSq() < 0.01) aimV.copy(v3); aimV.normalize(); } else aimV.set(b.d.x, b.d.y, b.d.z);
@@ -436,8 +517,8 @@ function draw(t, dt) {
   const [re, rm] = g.phase === 'serve' ? (g.t < 0.8 ? ['shut', 'flat'] : ['wide', 'small']) : g.hold ? (g.hold.t / g.hold.dur < 0.5 ? ['wide', 'small'] : ['furious', 'bite']) : dazed > 0 ? ['dizzy', 'wavy'] : b.speed > 32 ? ['furious', 'roar'] : b.speed > 20 ? ['angry', 'open'] : ['sly', 'grin'];
   ammo.pick('eyes', REYES[re], 4, 2); ammo.pick('mouths', RMOUTH[rm], 2, 4);
   core.scale.setScalar((0.6 + heat * 0.4) * (1 - froze * 0.6) * rnd(0.85, 1.1));
-  aura.position.copy(rocket.position); aura.scale.setScalar(1.7 + heat * 1.1); aura.material.opacity = (0.22 + heat * 0.3) * (1 - froze * 0.7);
-  under.position.set(b.x, 0.02, b.z); under.scale.setScalar(1.3 - b.y / 10);
+  aura.position.copy(rocket.position); aura.scale.setScalar((1.7 + heat * 1.1) * Math.max(1, cam.position.distanceTo(rocket.position) / 22)); aura.material.opacity = (0.22 + heat * 0.3) * (1 - froze * 0.7);
+  under.position.set(b.x, 0.02, b.z); under.scale.setScalar(Math.max(0.4, 1.3 - b.y / 10));
   if (live && g.phase === 'live' && !g.hold) { smoke += b.speed * dt; for (let n = 0; smoke > 0.42 && n < 6; n++) { smoke -= 0.42; const q = 0.75 + smoke; puff(b.x - b.d.x * q, b.y - b.d.y * q, b.z - b.d.z * q, rnd(-0.3, 0.3), rnd(0, 0.5), rnd(-0.3, 0.3), rnd(0.7, 1.1), 0.32, 0.95, n % 2 ? 0x9a8cab : 0xc9bcd6, 0.62); } }
   if (live && g.hold) { air -= dt; if (air <= 0) { air = 0.035; const p = g.p[g.hold.by], o = S.eye(p), d = S.norm(S.sub(b, o)); puff(o.x + d.x * 0.9, o.y - 0.2, o.z + d.z * 0.9, d.x * 9 + rnd(-1, 1), d.y * 9 + rnd(-1, 1), d.z * 9 + rnd(-1, 1), 0.22, 0.12, 0.6, 0xffffff, 0.45); } }
   halo.visible = !!g.hold; pointer.visible = g.hold?.by === 1;
@@ -446,7 +527,7 @@ function draw(t, dt) {
   for (const m of dots) m.visible = false;
   if (mineHold && set.preview) {
     const q = { ...b }; S.release(q, S.dirOf(yaw, pitch), 1); let run = 0, n = 0;
-    for (let i = 0; i < 400 && n < dots.length && S.zoneDist(him, q) > 1.4; i++) { S.moveBall(q, him, DT); run += q.speed * DT; if (run > 1.1) { run = 0; const m = dots[n++]; m.visible = true; m.position.set(q.x, q.y, q.z); m.material.opacity = 1 - n / 32; } }
+    for (let i = 0; i < 400 && n < dots.length && S.zoneDist(him, q) > 1.4; i++) { S.moveBall(q, him, DT, g.room); run += q.speed * DT; if (run > (g.room.r ? 2 : 1.1)) { run = 0; const m = dots[n++]; m.visible = true; m.position.set(q.x, q.y, q.z); m.material.opacity = 1 - n / 32; } }
   }
   for (const p of puffs) { if (!p.s.visible) continue; p.t += dt; if (p.t >= p.life) { p.s.visible = false; continue; } const f = p.t / p.life; p.v.multiplyScalar(Math.max(0, 1 - dt * 2.2)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.a + (p.b - p.a) * Math.sqrt(f)); p.s.material.opacity = p.o * (1 - f); }
   for (const r of ripples) { r.t += dt; r.m.visible = r.t < 0.6; if (r.m.visible) { r.m.scale.setScalar(0.6 + r.t * 6); r.m.material.map = RING[Math.min(2, Math.floor(r.t / 0.2))]; } }
@@ -455,6 +536,7 @@ function draw(t, dt) {
   // the city listens: speakers jump on the kick drum, chrome turns with the speed
   const beat = calm.matches || !tunes ? 0 : tunes.pulse(ac.currentTime); for (const c of cones) c.scale.setScalar(1 + beat * 0.12);
   for (const m of thorns) m.rotation.y += dt * (calm.matches ? 0.05 : g.hold ? 0.02 : 0.25 + heat * 2.2);
+  if (!calm.matches) floats.rotation.y += dt * (awake < 1 ? awake : awake * 0.12 + 0.88) * 0.06;
   glitch *= Math.exp(-dt * 6); froze += ((g.hold ? 1 : 0) - froze) * Math.min(1, dt * 18);
   // crosshair ring closes in with the rocket and turns red when a blast would connect. For your own shot it is your colour, and dashed while you wait
   const mine = playing && b.target === 0 && !g.hold, d = S.zoneDist(me, b), inn = (mine || own === 1) && d <= S.ZONE && S.facing(me, b);
@@ -479,7 +561,7 @@ function frame(now) {
   draw(now / 1000, dt); requestAnimationFrame(frame);
 }
 function start(d) {
-  adopt(d?.set); react();
+  adopt(d?.set); g = fresh(); dress(); react();
   if (Array.isArray(d?.score) && d.score.length === 2 && d.score.every(n => Number.isInteger(n) && n >= 0 && n < g.toWin) && d.score.some(Boolean)) { g.score = d.score.slice(); mode = 'paused'; menu('Paused', 'The page updated. Your score is kept.', 'Resume'); }
   show(); pips(); resize();
   const ro = new ResizeObserver(resize); ro.observe(cv);
